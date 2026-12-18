@@ -1,0 +1,9 @@
+venv/
+dist/
+build/
+build_new/
+dist_new/
+__pycache__/
+*.pyc
+debug.log
+*.spec
