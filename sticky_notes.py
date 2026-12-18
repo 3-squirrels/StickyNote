@@ -724,7 +724,7 @@ class ToolTip:
                  font=face).pack(padx=12, pady=6)
         mount_round_corners(tip, "#1C1C1E", 12)
         tip.geometry(f"{width}x{height}+{int(x)}+{int(y)}")
-        tip.deiconify()
+        _paint_popup_corners(tip)
         finish_round_window(tip)
         self.tip = tip
 
@@ -1080,6 +1080,21 @@ class Switch(tk.Canvas):
 
     def _animate(self):
         target = 1.0 if bool(self.var.get()) else 0.0
+        try:
+            visible = bool(self.winfo_viewable())
+        except tk.TclError:
+            return
+        if not visible:
+            # 面板还没显示时直接到位，避免打开时拨钮再滑一次。
+            if self._anim is not None:
+                try:
+                    self.after_cancel(self._anim)
+                except tk.TclError:
+                    pass
+                self._anim = None
+            self._pos = target
+            self._draw()
+            return
         if self._anim is not None:
             try:
                 self.after_cancel(self._anim)
@@ -1248,7 +1263,11 @@ def _round_corner_image(size, fill, kind, backdrop):
             if amount >= 242:
                 dst[x, y] = fill_rgb
             elif amount > 20:
-                dst[x, y] = _mix_coverage(fill_rgb, backdrop, amount)
+                # 圆角采样如果落到纯黑，浅色面板会被融出一圈黑边。
+                if sum(backdrop) < 48 and sum(fill_rgb) > 400:
+                    dst[x, y] = fill_rgb
+                else:
+                    dst[x, y] = _mix_coverage(fill_rgb, backdrop, amount)
     return image
 
 
@@ -1256,11 +1275,13 @@ def _round_corner_photo(size, fill, kind, backdrop):
     return ImageTk.PhotoImage(_round_corner_image(size, fill, kind, backdrop))
 
 
-def _paint_round_corner(canvas, kind, fill):
+def _paint_round_corner(canvas, kind, fill, backdrop=None):
     size = int(float(canvas["width"]))
     canvas._corner_kind = kind
     canvas._corner_fill = fill
-    canvas._raster = _round_corner_photo(size, fill, kind, _corner_backdrop(canvas, kind))
+    if backdrop is None:
+        backdrop = _corner_backdrop(canvas, kind)
+    canvas._raster = _round_corner_photo(size, fill, kind, backdrop)
     canvas.delete("all")
     canvas.configure(bg=CHROMA)
     canvas.create_image(0, 0, image=canvas._raster, anchor="nw")
@@ -1325,17 +1346,39 @@ def mount_round_corners(top, color, radius=None):
 
 
 def finish_round_window(top):
-    top.update_idletasks()
+    """去掉系统边框。内容先在完全透明时画完再显示，避免先闪一块近黑的底。"""
+    try:
+        top.attributes("-alpha", 0)
+        top.withdraw()
+    except tk.TclError:
+        return
     top.overrideredirect(True)
     try:
         hwnd = _user32.GetParent(top.winfo_id()) or top.winfo_id()
         style = _get_window_long(hwnd, -16)
         style &= ~(0x00C00000 | 0x00040000 | 0x00800000 | 0x00400000)
         _set_window_long(hwnd, -16, style)
-        _user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0004 | 0x0020)
+        top.attributes("-transparentcolor", CHROMA)
+        top.attributes("-alpha", 0)
+        # 不带动窗口、不改层级、不抢焦点、先不重画，只刷新边框。
+        _user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0004 | 0x0010 | 0x0008 | 0x0020)
+    except Exception:
+        pass
+    try:
+        top.attributes("-transparentcolor", CHROMA)
+        top.attributes("-alpha", 0)
+        top.deiconify()
+        top.update()
+        top.attributes("-transparentcolor", CHROMA)
+        top.attributes("-alpha", 1)
+        hwnd = _user32.GetParent(top.winfo_id()) or top.winfo_id()
         _user32.ShowWindow(hwnd, 5)
     except Exception:
-        top.deiconify()
+        try:
+            top.attributes("-alpha", 1)
+            top.deiconify()
+        except tk.TclError:
+            pass
 
 
 def ui_button(parent, text, command, kind="ghost", height=34):
@@ -1598,6 +1641,12 @@ def close_popup():
     _POPUP_SKIP = False
     if pop is None:
         return
+    if getattr(pop, "_hide_instead", False):
+        try:
+            pop.withdraw()
+        except tk.TclError:
+            pass
+        return
     try:
         pop.destroy()
     except tk.TclError:
@@ -1615,30 +1664,99 @@ def _show_top(top):
             pass
 
 
+_GEOM_RE = re.compile(r"^(\d+)x(\d+)\+(-?\d+)\+(-?\d+)$")
+
+
+def _window_rect(top):
+    match = _GEOM_RE.match(str(top.winfo_geometry()))
+    if not match:
+        return None
+    width, height, x, y = (int(part) for part in match.groups())
+    return x, y, width, height
+
+
+def _popup_backdrops(rect):
+    """一次截下窗口将要盖住的区域。逐点读屏幕在这台机器上要几百毫秒。"""
+    fallback = (252, 252, 252)
+    if not rect:
+        return {}
+    x, y, width, height = rect
+    points = {
+        "tl": (0, 0),
+        "tr": (max(0, width - 1), 0),
+        "bl": (0, max(0, height - 1)),
+        "br": (max(0, width - 1), max(0, height - 1)),
+    }
+    try:
+        shot = ImageGrab.grab(bbox=(int(x), int(y), int(x + max(width, 1)), int(y + max(height, 1))))
+    except Exception:
+        return {kind: fallback for kind in points}
+    colors = {}
+    for kind, (px, py) in points.items():
+        pixel = shot.getpixel((min(px, shot.size[0] - 1), min(py, shot.size[1] - 1)))
+        color = tuple(pixel[:3])
+        if color == _rgb(CHROMA) or sum(color) < 12:
+            color = fallback
+        colors[kind] = color
+    return colors
+
+
+def _paint_popup_corners(top):
+    rect = _window_rect(top)
+    backdrops = _popup_backdrops(rect)
+    try:
+        children = top.winfo_children()
+    except tk.TclError:
+        return
+    for child in children:
+        kind = getattr(child, "_corner_kind", None)
+        fill = getattr(child, "_corner_fill", None)
+        if not kind or not fill:
+            continue
+        _paint_round_corner(child, kind, fill, backdrops.get(kind))
+
+
 def fit_sheet(top, sheet, x, y, width, minimum=0):
-    """窗口真正显示后，再按内容高度收一次，避免按钮被裁掉。"""
+    """在屏幕外量好高度。显示时界面已经画完，不会先冒出一块黑底。"""
+    try:
+        top.attributes("-alpha", 0)
+        top.withdraw()
+    except tk.TclError:
+        return
+    top.geometry(f"{int(width)}x{int(max(minimum, 48))}+-24000+-24000")
     top.update_idletasks()
     height = max(minimum, sheet.winfo_reqheight(), 40)
-    present_round(top, x, y, width, height)
+    x, y, width, height = clamp_to_work_area(x, y, width, height)
+    top.geometry(f"{int(width)}x{int(height)}+{int(x)}+{int(y)}")
     top.update_idletasks()
     fitted = max(minimum, sheet.winfo_reqheight(), 40)
     if abs(fitted - height) > 2:
-        nx, ny, nw, nh = clamp_to_work_area(x, y, width, fitted)
-        top.geometry(f"{int(nw)}x{int(nh)}+{int(nx)}+{int(ny)}")
-    _show_top(top)
-    top.after(40, lambda window=top: _repaint_top_corners(window))
-
-
-def present_round(top, x, y, w, h):
-    x, y, w, h = clamp_to_work_area(x, y, w, h)
-    top.geometry(f"{int(w)}x{int(h)}+{int(x)}+{int(y)}")
-    top.deiconify()
+        x, y, width, height = clamp_to_work_area(x, y, width, fitted)
+        top.geometry(f"{int(width)}x{int(height)}+{int(x)}+{int(y)}")
+        top.update_idletasks()
+    _paint_popup_corners(top)
     finish_round_window(top)
     try:
         top.lift()
     except tk.TclError:
         pass
-    top.after(40, lambda window=top: _repaint_top_corners(window))
+
+
+def present_round(top, x, y, w, h):
+    x, y, w, h = clamp_to_work_area(x, y, w, h)
+    try:
+        top.attributes("-alpha", 0)
+        top.withdraw()
+    except tk.TclError:
+        return
+    top.geometry(f"{int(w)}x{int(h)}+{int(x)}+{int(y)}")
+    top.update_idletasks()
+    _paint_popup_corners(top)
+    finish_round_window(top)
+    try:
+        top.lift()
+    except tk.TclError:
+        pass
 
 
 def open_round_top(master):
@@ -1968,6 +2086,7 @@ class NoteWindow:
             if self.checklist_mode:
                 self.top.after(50, self._apply_checked_tags)
             self.top.after(160, self._paint_corners)
+            self.top.after(280, self._ensure_more_panel)
         if self._migrate_pages:
             self.app.schedule_save()
 
@@ -2555,9 +2674,14 @@ class NoteWindow:
         bar.geometry(f"{int(width)}x{int(height)}+{int(sx)}+{int(sy)}")
         self._paint_color_bar_chrome()
         if not bar.winfo_viewable():
-            bar.deiconify()
             finish_round_window(bar)
         else:
+            try:
+                hwnd = _user32.GetParent(bar.winfo_id()) or bar.winfo_id()
+                _user32.SetWindowPos(
+                    hwnd, 0, int(sx), int(sy), int(width), int(height), 0x0004 | 0x0010)
+            except Exception:
+                pass
             _show_top(bar)
         try:
             bar.lift()
@@ -3114,7 +3238,7 @@ class NoteWindow:
         x = self.top.winfo_rootx() + 20
         y = self.top.winfo_rooty() + 52
         pop.geometry(f"{width}x{height}+{x}+{y}")
-        pop.deiconify()
+        _paint_popup_corners(pop)
         finish_round_window(pop)
         pop.bind("<Escape>", lambda _e: self._close_colors())
         pop.focus_force()
@@ -3218,10 +3342,40 @@ class NoteWindow:
                 pass
         close_popup()
         self._close_colors()
+        top = self._ensure_more_panel()
+        if top is None:
+            return
+        self._sync_more_panel()
+        width = 328
+        try:
+            x = self.btn_more.winfo_rootx() + self.btn_more.winfo_width() - width
+            y = self.btn_more.winfo_rooty() + self.btn_more.winfo_height() + 8
+        except tk.TclError:
+            return
+        fit_sheet(top, self._more_sheet, x, y, width)
+        adopt_popup(top, owner=self.btn_more, swallow_click=True)
+        top.focus_force()
+
+    def _ensure_more_panel(self):
+        """面板只建一次。点开时直接挪到按钮下面，不用每次重新画。"""
+        try:
+            if not self.top.winfo_exists():
+                return None
+        except tk.TclError:
+            return None
+        existing = getattr(self, "_more_top", None)
+        if existing is not None:
+            try:
+                if existing.winfo_exists():
+                    return existing
+            except tk.TclError:
+                pass
         top = open_round_top(self.top)
+        top._hide_instead = True
         self._more_top = top
         sheet = tk.Frame(top, bg=PAPER, highlightthickness=0, bd=0)
         sheet.pack(fill="both", expand=True)
+        self._more_sheet = sheet
 
         head = tk.Frame(sheet, bg=PAPER, height=48)
         head.pack(fill="x")
@@ -3260,7 +3414,9 @@ class NoteWindow:
         card, rows = inset_card(sheet, radius=14)
         card.pack(fill="x", padx=16)
 
-        def switch_row(label, value, apply, last=False):
+        flags = {}
+
+        def switch_row(key, label, value, apply, last=False):
             row = tk.Frame(rows, bg=WHITE, height=42, highlightthickness=0, bd=0)
             row.pack(fill="x")
             row.pack_propagate(False)
@@ -3270,6 +3426,7 @@ class NoteWindow:
             )
             name.place(x=4, rely=0.5, anchor="w")
             flag = tk.BooleanVar(value=value)
+            flags[key] = flag
             Switch(row, flag, bg=WHITE).place(relx=1.0, x=-2, rely=0.5, anchor="e")
             flag.trace_add("write", lambda *_: apply(bool(flag.get())))
 
@@ -3283,9 +3440,9 @@ class NoteWindow:
             if not last:
                 tk.Frame(rows, bg="#E7E7EC", height=1, highlightthickness=0, bd=0).pack(fill="x", padx=(4, 0))
 
-        switch_row("清单", self.checklist_mode, self._apply_checklist)
-        switch_row("置顶", self.pinned, self._apply_pin)
-        switch_row("锁定位置", self.locked, self._apply_lock, last=True)
+        switch_row("checklist", "清单", self.checklist_mode, self._apply_checklist)
+        switch_row("pin", "置顶", self.pinned, self._apply_pin)
+        switch_row("lock", "锁定位置", self.locked, self._apply_lock, last=True)
 
         actions = tk.Frame(sheet, bg=PAPER, highlightthickness=0, bd=0)
         actions.pack(fill="x", padx=16, pady=(14, 18))
@@ -3305,15 +3462,38 @@ class NoteWindow:
         ui_button(actions, "删除", remove, "danger", height=36).grid(
             row=0, column=1, sticky="ew", padx=(5, 0))
 
+        self._more_alpha_var = alpha_var
+        self._more_alpha_pct = pct
+        self._more_flags = flags
         card._refresh_card(328 - 32)
         mount_round_corners(top, PAPER, 18)
-        width = 328
-        x = self.btn_more.winfo_rootx() + self.btn_more.winfo_width() - width
-        y = self.btn_more.winfo_rooty() + self.btn_more.winfo_height() + 8
-        fit_sheet(top, sheet, x, y, width)
-        adopt_popup(top, owner=self.btn_more, swallow_click=True)
         top.bind("<Destroy>", lambda event, win=top: self._forget_more(event, win))
-        top.focus_force()
+        try:
+            top.attributes("-alpha", 0)
+            top.geometry("328x520+-24000+-24000")
+            top.update_idletasks()
+            top.withdraw()
+        except tk.TclError:
+            pass
+        return top
+
+    def _sync_more_panel(self):
+        self._paint_more_dots()
+        try:
+            alpha_var = self._more_alpha_var
+            if abs(float(alpha_var.get()) - float(self.alpha)) > 0.001:
+                alpha_var.set(float(self.alpha))
+            self._more_alpha_pct.configure(text=f"{self.alpha:.0%}")
+            current = {
+                "checklist": self.checklist_mode,
+                "pin": self.pinned,
+                "lock": self.locked,
+            }
+            for key, flag in self._more_flags.items():
+                if bool(flag.get()) != bool(current[key]):
+                    flag.set(bool(current[key]))
+        except (tk.TclError, ValueError, AttributeError):
+            pass
 
     def _forget_more(self, event, top):
         if event.widget == top:

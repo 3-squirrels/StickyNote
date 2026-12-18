@@ -71,6 +71,19 @@ class MarkdownTests(unittest.TestCase):
         spans, _fenced = notes.markdown_line_spans("☑  **付款**", False)
         self.assertTrue(all(span["start"] >= 3 for span in spans))
 
+    def test_light_corner_ignores_a_black_sample(self):
+        image = notes._round_corner_image(22, "#F5F5F7", "tl", (0, 0, 0))
+        chroma = notes._rgb(notes.CHROMA)
+        dark = 0
+        for y in range(image.size[1]):
+            for x in range(image.size[0]):
+                pixel = image.getpixel((x, y))
+                if pixel == chroma:
+                    continue
+                if sum(pixel) < 400:
+                    dark += 1
+        self.assertEqual(dark, 0)
+
     def test_link_keeps_the_url(self):
         spans, _fenced = notes.markdown_line_spans("[说明](https://example.com)", False)
         links = [span for span in spans if span["style"] == "link" and not span["mark"]]
