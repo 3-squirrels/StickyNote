@@ -25,6 +25,10 @@ venv\Scripts\python.exe -m pip install -r requirements.txt
 venv\Scripts\python.exe sticky_notes.py
 ```
 
+## 合并到 main
+
+`main` 是主分支。功能改动放在自己的分支上，通过拉取请求合进 `main`。合进去之前，GitHub Actions 会运行 `tests` 里的自动化测试，测试不通过就不能合并。
+
 ## 打包
 
 双击 `build.bat`，或在项目目录执行它。打包完成后，程序在 `dist\StickyNotes.exe`。
