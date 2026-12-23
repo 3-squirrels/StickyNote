@@ -115,8 +115,9 @@
 .paper-pop{position:fixed;z-index:3000;width:min(292px,calc(100% - 20px));padding:14px 16px;border-radius:19px;max-height:calc(100% - 20px);overflow:auto}
 .pop-title,.actions{display:flex;align-items:center;gap:8px;justify-content:space-between}
 .actions{justify-content:flex-end;margin-top:16px}
-.choose-sticker{display:grid;grid-template-columns:repeat(4,1fr);padding-top:10px;gap:5px}
-.choose-sticker button{padding:3px;aspect-ratio:1}
+.choose-sticker{display:flex;flex-wrap:wrap;padding-top:6px;row-gap:3px}
+.choose-sticker button{width:20%;height:min(51px,15vh);padding:3px}
+.choose-sticker button.character{width:calc(100% / 3);height:min(70px,21vh);padding:3px 4px 6px}
 .choose-sticker button:hover{transform:scale(1.16)}
 .choose-paper{display:flex;flex-wrap:wrap;gap:14px 5px;padding-top:20px}
 .choose-paper>div{width:60px;text-align:center;font-size:14px}

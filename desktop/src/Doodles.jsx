@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ArrowRight, BellRinging, X } from '@phosphor-icons/react'
-import { BeanAvatar, BeanKitten, BeanPaw } from './BeanKitten'
+import { BeanAvatar, BeanKitten, BeanPaw, BeanSticker } from './BeanKitten'
 import './doodles.css'
 
 const ink = '#372923'
@@ -106,6 +106,8 @@ const drawings = {
     <path d="M54 21L49 30" stroke="#fff7c4" strokeWidth="4" />
   </>,
   cat: <CatHead cut />,
+  bean: <BeanSticker />,
+  'bean-wave': <BeanSticker waving />,
   sun: <>
     <Cutout d="M54 8L63 24L78 10L79 30L99 27L89 45L105 54L88 62L101 80L81 79L82 99L64 87L56 104L46 87L29 99L28 80L10 81L23 63L7 56L24 45L11 29L31 31L30 12L45 24Z" color="#ff9850" />
     <path d="M54 23C98 22 99 87 54 88C14 89 11 25 54 23Z" fill={yellow} stroke="none" />
@@ -164,14 +166,15 @@ const drawings = {
 }
 
 export const stickers = [
+  ['bean', '小豆泥 · 爱心大头', true], ['bean-wave', '小豆泥 · 歪头举爪', true], ['cat', '小橘猫', true],
   ['smile', '笑眯眯'], ['cool', '耍酷'], ['heart', '爱心'], ['star', '小星星'],
-  ['flower', '雏菊'], ['cat', '小橘猫'], ['sun', '晴天'], ['spark', '闪闪发亮'],
+  ['flower', '雏菊'], ['sun', '晴天'], ['spark', '闪闪发亮'],
   ['laugh', '笑出泪'], ['kiss', '飞吻'], ['cry', '大哭'], ['angry', '生气'],
   ['shy', '害羞'], ['sad', '委屈'], ['like', '点赞'], ['sprout', '新芽'],
-].map(([id, label]) => ({ id, label }))
+].map(([id, label, character = false]) => ({ id, label, character }))
 
 export function Sticker({ type }) {
-  const chosen = stickers.find(sticker => sticker.id === type) || stickers[0]
+  const chosen = stickers.find(sticker => sticker.id === type) || { id: 'smile', label: '笑眯眯' }
   return <svg className="doodle-sticker" role="img" aria-label={chosen.label} width="100%" height="100%" viewBox="0 0 112 112"
     fill={ink} stroke={ink} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round">
     {drawings[chosen.id]}

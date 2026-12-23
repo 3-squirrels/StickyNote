@@ -117,6 +117,13 @@ async function exercise(BrowserWindow) {
   await drag(main, 'move', area.x + area.width - resized.x - resized.width, 0)
   assert.deepEqual(await action(), { type: 'patch-note', id: 'mini-note', patch: { hidden: 'right' } })
   assert.deepEqual(main.getBounds(), resized)
+  // Reopening an empty desktop should lead to the list, not a transparent window.
+  await layout({ mode: 'mini', folded: true })
+  await js(main, 'stickyHost.window("show")')
+  assert.deepEqual(await action(), { type: 'navigate', panel: 'search' })
+  await layout({ mode: 'panel' })
+  await layout({ mode: 'mini', id: 'mini-note' })
+  assert.deepEqual(main.getBounds(), resized)
   assert.equal(await js(main, 'stickyHost.load()'), null)
   const note = { id: 'ab +?', title: 'demo', text: 'hello', desktop: true, locked: false, stickers: [] }
   const state = {

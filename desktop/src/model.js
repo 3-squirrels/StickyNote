@@ -17,6 +17,11 @@ export const preview = n => n.title.trim() || n.text.trim().split('\n')[0] || 'ç
 export function sticker(type,x=84,y=82,size=76,angle=10) {
   return {id:uid(),type,x,y,size,angle}
 }
+export function placeSticker(type,placed) {
+  const spots=[[65,65],[32,65],[65,34],[32,34]]
+  const [x,y]=spots.find(([x,y])=>placed.every(s=>Math.hypot(x-s.x,y-s.y)>25)) || [50,50]
+  return sticker(type,x,y,76,type==='bean-wave'?-4:10)
+}
 export const clamp = (n,min,max) => Math.min(Math.max(min,n),max)
 export function newNote(style,props={}) {
   return {

@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom'
 import {BookOpenText, GearSix, SlidersHorizontal, ArrowCounterClockwise, ArrowsOutSimple, Check, DotsThree, ImageSquare, ListChecks,
   LockKey, Minus, Monitor, Palette, Plus, PushPin, SidebarSimple, Smiley, Trash, X, TextT} from '@phosphor-icons/react'
 import {Sticker,stickers} from './Doodles'
-import {clamp,face,papers,fonts,sticker,toggleList} from './model'
+import {clamp,face,papers,fonts,placeSticker,toggleList} from './model'
 import './paper.css'
 
 export const host=window.stickyHost
@@ -261,8 +261,8 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
         <div className="actions"><button className="soft" onClick={close}>取消</button><button className="primary" onClick={()=>action({style:kind})}>应用</button></div>
       </>}
       {popup.type==='stickers'&&<div className="choose-sticker">
-        {stickers.map(s=><button key={s.id} title={s.label} onClick={()=>{
-          const a=sticker(s.id,65,65)
+        {stickers.map(s=><button key={s.id} title={s.label} className={s.character?'character':undefined} onClick={()=>{
+          const a=placeSticker(s.id,n.stickers)
           action({stickers:[...n.stickers,a]});select(a.id)
         }}><Sticker type={s.id}/></button>)}
       </div>}

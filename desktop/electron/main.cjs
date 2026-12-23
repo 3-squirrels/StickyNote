@@ -64,6 +64,12 @@ function emit(win, action) {
   if (win && !win.isDestroyed()) win.webContents.send('sticky:event', action)
 }
 
+// An empty desktop has no main note to bring forward.
+function openMain() {
+  show(main)
+  if (layout.mode === 'mini' && !layout.id) emit(main, { type: 'navigate', panel: 'search' })
+}
+
 // Child windows see changes immediately. Disk writes use the most recent
 // snapshot, including during continuous typing, and are flushed before exit.
 function flushStudio() {
@@ -403,6 +409,7 @@ function setupUpdates() {
     prepareInstall: () => !!state && !rejectedSave && !pendingEdits.size && flushStudio() && writeGeometry(),
     notify(data) {
       emit(main, { type: 'update-status', data })
+      if (!data.visible && layout.folded) main.hide()
       if (data.phase === 'available' && data.visible && tray && (!main.isVisible() || main.isMinimized())) {
         tray.displayBalloon({
           title: 'StickyNote 有新版本',
@@ -428,15 +435,16 @@ function setupTray() {
   tray = new Tray(icon)
   tray.setToolTip(name)
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: '打开主窗口', click: () => show(main) },
+    { label: '打开主窗口', click: openMain },
     { label: '新建桌面便签    Ctrl+Alt+N', click: newNote },
     { label: '全部便签', click: () => openPanel('search') },
     { label: '侧边收纳', click: () => openPanel('side') },
+    { label: '回收站', click: () => openPanel('trash') },
     { type: 'separator' },
     { label: '检查更新', click: () => { show(main); updates.command('check') } },
     { label: '退出', click: () => app.quit() }
   ]))
-  tray.on('double-click', () => show(main))
+  tray.on('double-click', openMain)
   tray.on('balloon-click', () => show(main))
   globalShortcut.register('CommandOrControl+Alt+N', newNote)
 }
@@ -478,7 +486,7 @@ function setupIPC() {
       return
     }
     switch (command) {
-      case 'show': show(main); break
+      case 'show': openMain(); break
       case 'close': win.close(); break
       case 'minimize': if (role === 'main') win.minimize(); break
       case 'quit': if (role === 'main') app.quit(); break
@@ -583,8 +591,8 @@ function start() {
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  app.on('second-instance', () => show(main))
-  app.on('activate', () => show(main))
+  app.on('second-instance', openMain)
+  app.on('activate', openMain)
   app.on('before-quit', event => {
     if (!flushStudio()) {
       event.preventDefault()

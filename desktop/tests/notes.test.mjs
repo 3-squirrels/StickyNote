@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {changeNote, initial, isVisible, legacyNotes, newNote, normalizeDesktop, papers, prepareStudio, sticker, toggleList} from '../src/model.js'
+import {changeNote, initial, isVisible, legacyNotes, newNote, normalizeDesktop, papers, placeSticker, prepareStudio, sticker, toggleList} from '../src/model.js'
 
 test('首次启动只有一张可移动的空白便签',()=>{
   const state=prepareStudio(null)
@@ -114,6 +114,19 @@ test('旧版同时标为侧边和收起时仍保留为书签，可以直接放�
   const restored=normalizeDesktop({...state,notes:changeNote(state.notes,old.id,{hidden:null})})
   assert.equal(restored.front,old.id)
   assert.deepEqual(restored.notes,[{...base,archived:false}])
+})
+
+test('两款小豆泥贴纸分开放置，收起、重启和取回后保留调整结果',()=>{
+  const heart=placeSticker('bean',[])
+  const wave=placeSticker('bean-wave',[heart])
+  assert.notEqual(heart.id,wave.id)
+  assert.notDeepEqual([heart.x,heart.y],[wave.x,wave.y])
+  const stickers=[heart,{...wave,size:96,angle:-19,x:25}]
+  const note=newNote('grid',{stickers,hidden:'left'})
+  const saved=prepareStudio(JSON.parse(JSON.stringify({...initial(),notes:[note],front:null})))
+  const restored=normalizeDesktop({...saved,notes:changeNote(saved.notes,note.id,{hidden:null})})
+  assert.deepEqual(restored.notes[0].stickers,stickers)
+  assert.equal(restored.settings.character,'orange')
 })
 
 test('七种纸面均能编辑、收起、恢复，保留贴纸和固定状态',()=>{

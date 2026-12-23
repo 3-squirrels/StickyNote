@@ -32,7 +32,7 @@ function MiniMenu({close,go,open,archive}) {
   const options=[
     [MagnifyingGlass,'全部便签',()=>open('search')],
     [CalendarDots,'每日计划',()=>go(1)],[BookOpenText,'笔记',()=>go(2)],
-    ...(archive?[[Archive,'收起这张',archive]]:[]),
+    [Archive,'收起这张',archive],
     [Trash,'回收站',()=>open('trash')],[GearSix,'设置',()=>open('settings')]
   ]
   return <div className="mini-menu frost menu-list" ref={el}>
@@ -102,7 +102,7 @@ export function Mini({note,create,patch,settings,go,open,focus,bounds,zIndex,rai
   function start(e) {
     const target=e.target
     const resize=target.closest('.mini-resize')
-    if(!note||note.locked||e.button!==0||!e.isPrimary||!e.currentTarget.contains(target))return
+    if(note.locked||e.button!==0||!e.isPrimary||!e.currentTarget.contains(target))return
     if(!resize&&target.closest('button:not(.mini-grab),textarea,input,select,a,.tools,.sticker-edit,.mini-menu,.photo,.paper-pop'))return
     e.preventDefault()
     const el=e.currentTarget
@@ -134,27 +134,22 @@ export function Mini({note,create,patch,settings,go,open,focus,bounds,zIndex,rai
       patch(note.id,hidden?{hidden}:{browserRect:result})
     }
   }
-  const menuButton=<Icon icon={DotsThree} name="打开菜单" onClick={()=>show(true)}/>
   return <div className={'mini-window'+(host?' native':'')+(menu?' has-menu':'')}
     style={host?undefined:{...(pos||bounds),zIndex}} onPointerDownCapture={raise} onPointerDown={start}>
-    {note?<Paper key={note.id} note={note} patch={p=>patch(note.id,p)} settings={settings}
-        focus={focus===note.id} mini={{open,go}}>
-        <div className="mini-top">
-          <Today show={()=>go(1)}/>
-          <Icon icon={Plus} name="新建便签" onClick={()=>create()}/>
-          {menuButton}
-          {host&&<Icon icon={X} name={host.role==='note'?'收起便签':'关闭窗口'} onClick={()=>host.window('close')}/>}
-        </div>
-        {!note.locked&&<>
-          <Icon icon={DotsSix} name="拖动便签" className="mini-grab"/>
-          <Icon icon={ArrowsOutSimple} name="调整便签大小" className="mini-resize"/>
-        </>}
-      </Paper>:<div className="mini-empty frost">
-      <button className="primary" onClick={()=>create()}><Plus size={17}/>写张便签</button>
-      <button className="soft" onClick={()=>open('search')}><MagnifyingGlass size={16}/>全部便签</button>
-      {menuButton}
-    </div>}
-    {menu&&<MiniMenu {...{go,open}} archive={note?()=>patch(note.id,{archived:true}):null} close={()=>show(false)}/>}
+    <Paper key={note.id} note={note} patch={p=>patch(note.id,p)} settings={settings}
+      focus={focus===note.id} mini={{open,go}}>
+      <div className="mini-top">
+        <Today show={()=>go(1)}/>
+        <Icon icon={Plus} name="新建便签" onClick={()=>create()}/>
+        <Icon icon={DotsThree} name="打开菜单" onClick={()=>show(true)}/>
+        {host&&<Icon icon={X} name={host.role==='note'?'收起便签':'关闭窗口'} onClick={()=>host.window('close')}/>}
+      </div>
+      {!note.locked&&<>
+        <Icon icon={DotsSix} name="拖动便签" className="mini-grab"/>
+        <Icon icon={ArrowsOutSimple} name="调整便签大小" className="mini-resize"/>
+      </>}
+    </Paper>
+    {menu&&<MiniMenu {...{go,open}} archive={()=>patch(note.id,{archived:true})} close={()=>show(false)}/>}
   </div>
 }
 

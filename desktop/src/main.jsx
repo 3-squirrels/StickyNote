@@ -25,7 +25,7 @@ function App({data}) {
   const [visited,visit]=useState({})
   const visible=notes.filter(isVisible)
   const front=visible.find(n=>n.id===state.front)
-  const folded=!front&&notes.some(n=>n.hidden&&!n.deleted)
+  const folded=!front&&!error&&!toast
   const mode=tab||panel?'panel':'mini'
   function go(next) {
     setTab(next)
@@ -146,8 +146,9 @@ function App({data}) {
   },[])
   const controls={create,patch,settings,go,open,focus}
   return <main className={'app mode-'+mode+(host?' is-host':' in-browser')} style={{'--note-font':face(settings.font),'--note-size':Math.max(15,settings.size-6)+'px'}}>
-    <div className="mini-stage" hidden={mode!=='mini'}>
-      {host||!visible.length?<Mini {...controls} note={front}/>:
+    <div className="mini-stage" hidden={mode!=='mini'}
+      onDoubleClick={!host&&!front?()=>create():undefined}>
+      {host ? front&&<Mini {...controls} note={front}/> :
         <BrowserDesk {...controls} notes={visible} level={level} bring={bring}/>}
     </div>
     {!host&&mode==='mini'&&['left','right'].map(edge=><Bookmarks key={edge} side={edge}
