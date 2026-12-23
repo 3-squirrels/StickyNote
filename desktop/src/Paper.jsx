@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react'
 import {createPortal} from 'react-dom'
-import {BookOpenText, GearSix, SlidersHorizontal, ArrowCounterClockwise, ArrowLineRight, ArrowLineUp, ArrowsOutSimple, Check, DotsThree, ImageSquare, ListChecks,
+import {BookOpenText, GearSix, SlidersHorizontal, ArrowCounterClockwise, ArrowsOutSimple, Check, DotsThree, ImageSquare, ListChecks,
   LockKey, Minus, Monitor, Palette, Plus, PushPin, SidebarSimple, Smiley, Trash, X, TextT} from '@phosphor-icons/react'
 import {Sticker,stickers} from './Doodles'
 import FontPicker from './FontPicker'
@@ -9,9 +9,9 @@ import {clamp,face,papers,placeSticker,stickerAngle,stickerMin,stickerMax,
 import './paper.css'
 
 export const host=window.stickyHost
-export function Icon({name,icon:Glyph,active=false,...props}) {
+export function Icon({name,icon:Glyph,active=false,weight,...props}) {
   return <button type="button" className={'ico'+(active?' on':'')} title={name} aria-label={name} {...props}>
-    <Glyph size={20} weight={active?'fill':'regular'}/>
+    <Glyph size={20} weight={weight||(active?'fill':'regular')}/>
   </button>
 }
 
@@ -304,9 +304,11 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
     </div>}
     {mini&&<div className="note-window-actions" role="group" aria-label="便签窗口操作">
       <Icon name={n.top?'取消桌面置顶':'在电脑桌面置顶'} icon={PushPin}
-        active={!!n.top} aria-pressed={!!n.top} onClick={()=>action({top:!n.top})}/>
-      <Icon name="收至右侧" icon={ArrowLineRight} onClick={()=>action({hidden:'right',archived:false})}/>
-      <Icon name={n.hidden==='top'?'取消顶部自动隐藏':'收至顶部并自动隐藏'} icon={ArrowLineUp}
+        weight="regular" active={!!n.top} aria-pressed={!!n.top} onClick={()=>action({top:!n.top})}/>
+      <Icon name="收至右侧" icon={SidebarSimple} data-dock="right"
+        onClick={()=>action({hidden:'right',archived:false})}/>
+      <Icon name={n.hidden==='top'?'取消顶部自动隐藏':'收至顶部并自动隐藏'} icon={SidebarSimple}
+        weight="regular" data-dock="top"
         active={n.hidden==='top'} aria-pressed={n.hidden==='top'}
         onClick={()=>action({hidden:n.hidden==='top'?null:'top',archived:false})}/>
     </div>}
