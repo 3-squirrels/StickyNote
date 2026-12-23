@@ -2131,7 +2131,6 @@ class NoteWindow:
 
         self.btn_more = self._icon_button(bar, "more", self._show_more)
         self.btn_more.pack(side="right", padx=(0, 4), pady=10)
-        ToolTip(self.btn_more, "颜色、透明度、清单")
 
         self._build_tab_bar(inner)
 
