@@ -486,7 +486,7 @@ function setupIPC() {
   })
   ipc('send', (record, action) => {
     if (!action || typeof action.type !== 'string' || ['sync', 'update-status'].includes(action.type)) return
-    if (action.type === 'focus-task' || action.type === 'navigate') show(main)
+    if (action.type === 'focus-item' || action.type === 'navigate') show(main)
     if (action.type === 'patch-note' && record.role === 'note' && action.id !== record.id) return
     if (action.type === 'patch-note' && action.source && Number.isInteger(action.seq)) {
       pendingEdits.set(action.source, { id: action.id, seq: action.seq })

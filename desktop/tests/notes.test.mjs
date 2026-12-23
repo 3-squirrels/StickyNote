@@ -17,6 +17,18 @@ test('首次启动只有一张可移动的空白便签',()=>{
   assert.equal(normalizeDesktop(state),state)
 })
 
+test('提醒角色默认用橘子糖，兼容旧设置，保留已选的小豆泥和动效开关',()=>{
+  const state=prepareStudio(null)
+  assert.equal(state.settings.character,'orange')
+  const {character,...settings}=state.settings
+  for(const previous of [settings,{...settings,character:'unknown'}]) {
+    const migrated=prepareStudio({...state,settings:{...previous,animate:false}})
+    assert.deepEqual(migrated.settings,{...settings,character:'orange',animate:false})
+  }
+  const chosen={...settings,character:'bean',animate:false}
+  assert.deepEqual(prepareStudio({...state,settings:chosen}).settings,chosen)
+})
+
 test('只移除旧版未编辑的样例，保留编辑内容、隐藏状态、回收站与设置',()=>{
   const state=initial()
   state.settings.paper='paw'

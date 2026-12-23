@@ -20,7 +20,7 @@ function App({data}) {
   function setState(fn){commit(previous=>normalizeDesktop(fn(previous)))}
   const {settings,notes}=state
   const [tab,setTab]=useState(0), [panel,open]=useState(!host&&location.hash==='#settings'?'settings':null),[focus,setFocus]=useState(null)
-  const [task,locate]=useState(), [cat,remind]=useState(),[error,failed]=useState(false),[toast,flash]=useState(null)
+  const [focusItem,locate]=useState(), [cat,remind]=useState(),[error,failed]=useState(false),[toast,flash]=useState(null)
   const [level,order]=useState({})
   const [visited,visit]=useState({})
   const visible=notes.filter(isVisible)
@@ -94,8 +94,8 @@ function App({data}) {
       close();go(0);open('search');info('已导入 '+copies.length+' 张便签，原文件已保留')
     }catch{info('无法读取旧版数据，请检查文件格式')}
   }
-  function openTask(id) {
-    if(id!=='demo'){go(1);locate(id);close()}
+  function openReminder({id,kind}) {
+    go(1);locate({id,kind});close()
     remind(null)
   }
   async function save(s) {
@@ -117,7 +117,7 @@ function App({data}) {
         if(labels[a.panel])open(a.panel)
         if(a.tab===1||a.tab===2)go(a.tab)
       }
-      if(a.type==='focus-task')openTask(a.id)
+      if(a.type==='focus-item')openReminder(a)
       if(a.type==='patch-note')patch(a.id,a.patch,a)
       if(a.type==='save-error')failed(true)
       if(a.type==='save-ok')failed(false)
@@ -128,7 +128,7 @@ function App({data}) {
       if(s.planner!==value)update({planner:value})
       if(due.length) {
         if(host)host.remind(due)
-        else remind({items:due,animate:s.settings.animate})
+        else remind({items:due,animate:s.settings.animate,character:s.settings.character})
       }
     }
     poll()
@@ -155,7 +155,7 @@ function App({data}) {
     <div className="mini-panel frost" hidden={!tab||!!panel}>
       <PanelBar go={go} tab={tab} back={()=>go(0)}/>
       <section className="mini-panel-content" hidden={tab!==1}>
-        {visited[1]&&<React.Suspense fallback={null}><Planner value={state.planner} onChange={planner=>update({planner})} focusTaskId={task} onFocusHandled={()=>locate(null)}/></React.Suspense>}
+        {visited[1]&&<React.Suspense fallback={null}><Planner value={state.planner} onChange={planner=>update({planner})} focusItem={focusItem} onFocusHandled={()=>locate(null)}/></React.Suspense>}
       </section>
       <section className="mini-panel-content" hidden={tab!==2}>
         {visited[2]&&<React.Suspense fallback={null}><Notebook books={state.books} onChange={books=>update({books})}/></React.Suspense>}
@@ -163,12 +163,11 @@ function App({data}) {
     </div>
     {panel&&<div className="overlay" onPointerDown={e=>{if(e.target===e.currentTarget)close()}}>
       <section role="dialog" aria-label={labels[panel]} className={panel==='settings'?'dialog pref-dialog':'dialog frost note-list'}>
-        {panel==='settings'?<Settings settings={settings} close={close} apply={settings=>{update({settings});close()}} legacy={legacy}
-          demo={animate=>remind({items:[{id:'demo',title:'小猫提醒预览',time:new Date().toTimeString().slice(0,5),minutes:0}],animate})}/>:
+        {panel==='settings'?<Settings settings={settings} close={close} apply={settings=>{update({settings});close()}} legacy={legacy}/>:
           <NoteList key={panel} {...{panel,notes,settings,patch,close}} show={reveal}/>}
       </section>
     </div>}
-    {cat&&<div className="cat"><CatReminder {...cat} onClose={()=>remind(null)} onOpen={openTask}/></div>}
+    {cat&&<div className="cat"><CatReminder {...cat} onClose={()=>remind(null)} onOpen={openReminder}/></div>}
     {host?.update&&<UpdateDialog/>}
     {error?<div className="toast">保存失败，内容暂留在窗口中 <button onClick={()=>save(state)}>重试</button></div>:
       toast&&<div className="toast">{toast}{history.current&&<button onClick={()=>{history.current();flash(null)}}>撤销</button>}</div>}
@@ -195,7 +194,7 @@ function Child({data}) {
     sync(s=>patched(s,id,p))
     host.send(event)
   }
-  if(host.role==='reminder')return <CatReminder items={due} animate={settings.animate} onClose={close} onOpen={id=>host.send({type:'focus-task',id}).then(close)}/>
+  if(host.role==='reminder')return <CatReminder items={due} animate={settings.animate} character={settings.character} onClose={close} onOpen={({id,kind})=>host.send({type:'focus-item',id,kind}).then(close)}/>
   if(host.role==='bookmarks')return <Bookmarks notes={notes} side={host.id}
     onExpand={expand=>host.bookmark({expand})} onOpen={n=>host.bookmark({open:n.id})}/>
   const navigate=options=>host.send({type:'navigate',...options})

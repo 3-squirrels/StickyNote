@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ArrowRight, BellRinging, X } from '@phosphor-icons/react'
+import { BeanAvatar, BeanKitten, BeanPaw } from './BeanKitten'
 import './doodles.css'
 
 const ink = '#372923'
@@ -177,6 +178,10 @@ export function Sticker({ type }) {
   </svg>
 }
 
+export function ReminderAvatar({ character }) {
+  return character === 'bean' ? <BeanAvatar/> : <Sticker type="cat"/>
+}
+
 function Paws() {
   return <svg className="doodle-paws" viewBox="0 0 200 38" aria-hidden="true" fill={ivory} stroke={ink} strokeWidth="2.6" strokeLinecap="round">
     {[0, 1].map(side => <g key={side} transform={side ? 'translate(200 0) scale(-1 1)' : undefined}>
@@ -227,7 +232,7 @@ export function CatReminder({ items, ...props }) {
   return <ReminderBatch key={batch} items={items} {...props} />
 }
 
-function ReminderBatch({ items, onOpen, onClose, animate = true, autoClose = true }) {
+function ReminderBatch({ items, onOpen, onClose, character = 'orange', animate = true, autoClose = true, preview = false }) {
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const closeRef = useRef(onClose)
@@ -240,33 +245,34 @@ function ReminderBatch({ items, onOpen, onClose, animate = true, autoClose = tru
 
   const single = items.length === 1
   const first = items[0]
-  return <aside className={`doodle-reminder${animate ? ' doodle-play' : ''}`} aria-live="polite">
-    <Kitten />
+  const bean = character === 'bean'
+  return <aside className={`doodle-reminder${animate ? ' doodle-play' : ''}`} data-character={character} aria-live="polite">
+    {bean ? <BeanKitten/> : <Kitten/>}
     <div className="doodle-panel" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)} onBlur={event => setFocused(event.currentTarget.contains(event.relatedTarget))}>
       <div className="doodle-caption">
         <BellRinging size={18} weight="fill" />
-        {single ? `喵，${countdown(first)}！` : `喵，${items.length} 项待办提醒`}
+        {single ? `喵，${countdown(first)}！` : `喵，${items.length} 条提醒`}
         <button type="button" className="doodle-close" aria-label="关闭提醒" onClick={() => onClose()}><X size={17} weight="bold" /></button>
       </div>
       {single ? <>
         <strong className="doodle-task" title={first.title}>{first.title}</strong>
         <div className="doodle-footer">
           <time>{reminderTime(first)}</time>
-          <button type="button" className="doodle-open" onClick={() => onOpen(first.id)}>
-            查看待办 <ArrowRight size={15} weight="bold" />
+          <button type="button" className="doodle-open" onClick={() => onOpen(first)}>
+            {preview ? '返回设置' : first.kind === 'event' ? '查看日程' : '查看待办'} <ArrowRight size={15} weight="bold" />
           </button>
         </div>
       </> : <div className="doodle-list">
-        {items.map(item => <button key={item.id} type="button" title={item.title} onClick={() => onOpen(item.id)}>
+        {items.map(item => <button key={item.id} type="button" title={item.title} onClick={() => onOpen(item)}>
           <span>
             <strong>{item.title}</strong>
-            <time>{reminderTime(item)} · {countdown(item)}</time>
+            <time>{item.kind === 'event' ? '日程' : '待办'} · {reminderTime(item)} · {countdown(item)}</time>
           </span>
           <ArrowRight size={16} weight="bold" />
         </button>)}
       </div>}
     </div>
-    <Paws />
+    {bean ? <BeanPaw/> : <Paws/>}
   </aside>
 }

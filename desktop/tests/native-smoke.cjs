@@ -238,8 +238,11 @@ async function exercise(BrowserWindow) {
   const cat = await nextWindow('reminder')
   assert.deepEqual(cat.getSize(), [384, 320])
   assert.equal(cat.isFocusable(), false)
-  await js(cat, 'stickyHost.send({type:"focus-task",id:3})')
-  assert.deepEqual(await action(), { type: 'focus-task', id: 3 })
+  for (const kind of ['event', 'task']) {
+    const actionData = { type: 'focus-item', kind, id: 3 }
+    await js(cat, 'stickyHost.send(' + JSON.stringify(actionData) + ')')
+    assert.deepEqual(await action(), actionData)
+  }
   assert.equal(await js(main, 'stickyHost.remind([])'), true)
   assert.equal(all().length, 1)
   assert.equal(main.isVisible(), false)
