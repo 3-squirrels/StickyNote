@@ -99,8 +99,7 @@
 .tools .ico,.sticker-edit .ico{width:34px;height:31px}
 .sheet .tools .ico.note-type{width:44px;gap:2px;font:600 12px/1 var(--ui);font-variant-numeric:tabular-nums}
 .mini-window .sheet.compact .tools .ico:not(.note-type){width:26px}
-.note-typography>div,.note-sides{display:flex;align-items:center;gap:7px}
-.note-typography>div{margin-top:9px}
+.note-typography>div{display:flex;align-items:center;gap:7px;margin-top:9px}
 .paper-pop .note-typography select{min-width:0;padding:6px 8px;font-size:13px}
 .note-typography button:not(.ico){font-size:12px;color:var(--ink);padding:6px 4px;white-space:nowrap}
 .note-typography button:not(.ico):hover:enabled{text-decoration:underline}
@@ -110,7 +109,6 @@
 .note-typography .ico:enabled:hover{background:var(--accent)}
 .note-typography .ico svg{width:15px;height:15px}
 .note-typography output{width:46px;font:600 13px/1.5 var(--ui);font-variant-numeric:tabular-nums;text-align:center}
-.paper-pop .note-sides button{gap:8px;white-space:nowrap}
 .note-sides button:last-child svg{transform:scaleX(-1)}
 .sheet:has(.writing.untitled) .paper-heading:focus-within{opacity:1}
 .paper-pop{position:fixed;z-index:3000;width:min(292px,calc(100% - 20px));padding:14px 16px;border-radius:19px;max-height:calc(100% - 20px);overflow:auto}
