@@ -27,7 +27,7 @@ function isolatedRun() {
     assert.equal(saved.notes[0].desktop, false)
     assert.equal(saved.notes[0].text, '退出时保存')
     assert.equal(Object.hasOwn(saved, 'acks'), false)
-    console.log('Electron 桌面便签、回墙、提醒跳转及持久化测试通过')
+    console.log('Electron 小窗、收起与恢复、侧边书签、提醒跳转及持久化测试通过')
   } finally {
     try { fs.rmSync(temp, { force: true, recursive: true, maxRetries: 5 }) }
     catch (error) { console.warn('临时目录暂被占用', error.path) }
@@ -67,14 +67,26 @@ async function exercise(BrowserWindow) {
     await waitFor(() => js(main, 'actions.length'))
     return js(main, 'actions.shift()')
   }
-  const area = require('electron').screen.getPrimaryDisplay().workArea
+  const { screen } = require('electron')
+  const primary = screen.getPrimaryDisplay()
+  const area = primary.workArea
+  // Keep the isolated app deterministic without touching the real pointer.
+  let pointerArea = area
+  screen.getCursorScreenPoint = () => ({ x: pointerArea.x + 100, y: pointerArea.y + 100 })
   const layout = value => js(main, 'stickyHost.layout(' + JSON.stringify(value) + ')')
+  const drag = async (win, kind, dx, dy) => {
+    await js(win, 'stickyHost.gesture(' + JSON.stringify({ action: kind, x: 350, y: 300 }) + ')')
+    await js(win, 'stickyHost.gesture(' + JSON.stringify({ action: 'end', x: 350 + dx, y: 300 + dy }) + ')')
+  }
   const mini = main.getBounds()
   assert.deepEqual(mini, { x: area.x + area.width - 356, y: area.y + 28, width: 328, height: 324 })
   assert.equal(main.isResizable(), false)
   assert.equal(await layout({ mode: 'mini', id: 'mini-note', locked: true, top: true }), true)
   assert.equal(main.isMovable(), false)
   assert.equal(main.isAlwaysOnTop(), true)
+  await drag(main, 'resize', 100, 50)
+  await drag(main, 'move', -120, 24)
+  assert.deepEqual(main.getBounds(), mini)
   assert.equal(await layout({ mode: 'panel' }), true)
   const panel = main.getBounds()
   // At 125% scaling a 434 DIP panel spans 542.5 physical pixels.
@@ -86,12 +98,8 @@ async function exercise(BrowserWindow) {
   assert.equal(main.isMaximizable(), false)
   assert.equal(main.isMovable(), true)
   assert.equal(main.isAlwaysOnTop(), false)
-  assert.equal(await layout({ mode: 'wall' }), true)
-  assert.deepEqual(main.getSize(), [Math.min(area.width, 1120), Math.min(area.height, 720)])
-  if (!main.isResizable()) {
-    assert.ok(await js(main, '!!document.querySelector("[title=拖动调整大小]")'))
-  }
-  assert.equal(main.isMaximizable(), true)
+  assert.equal(await layout({ mode: 'wall' }), false)
+  assert.deepEqual(main.getBounds(), panel)
   assert.equal(await layout({ mode: 'mini', id: 'mini-note' }), true)
   assert.deepEqual(main.getBounds(), mini)
   main.setPosition(area.x, mini.y)
@@ -99,6 +107,23 @@ async function exercise(BrowserWindow) {
   main.emit('moved')
   assert.deepEqual(await action(), { type: 'patch-note', id: 'mini-note', patch: { hidden: 'left' } })
   assert.deepEqual(main.getBounds(), mini)
+  await drag(main, 'move', -80, 20)
+  await drag(main, 'resize', 40, 20)
+  const resized = { ...mini, x: mini.x - 80, y: mini.y + 20, width: 368, height: 344 }
+  assert.deepEqual(main.getBounds(), resized)
+  await layout({ mode: 'panel', id: 'mini-note' })
+  await layout({ mode: 'mini', id: 'mini-note' })
+  assert.deepEqual(main.getBounds(), resized)
+  await drag(main, 'move', area.x + area.width - resized.x - resized.width, 0)
+  assert.deepEqual(await action(), { type: 'patch-note', id: 'mini-note', patch: { hidden: 'right' } })
+  assert.deepEqual(main.getBounds(), resized)
+  // Reopening an empty desktop should lead to the list, not a transparent window.
+  await layout({ mode: 'mini', folded: true })
+  await js(main, 'stickyHost.window("show")')
+  assert.deepEqual(await action(), { type: 'navigate', panel: 'search' })
+  await layout({ mode: 'panel' })
+  await layout({ mode: 'mini', id: 'mini-note' })
+  assert.deepEqual(main.getBounds(), resized)
   assert.equal(await js(main, 'stickyHost.load()'), null)
   const note = { id: 'ab +?', title: 'demo', text: 'hello', desktop: true, locked: false, stickers: [] }
   const state = {
@@ -109,8 +134,17 @@ async function exercise(BrowserWindow) {
   assert.equal(await js(main, 'stickyHost.save({})'), false)
   assert.equal(await save(), true)
   const win = await nextWindow('note')
-  assert.deepEqual(win.getSize(), [320, 304])
-  await assert.rejects(js(win, 'stickyHost.layout({mode:"wall"})'))
+  assert.deepEqual(win.getSize(), [328, 324])
+  const rect = win.getBounds()
+  assert.equal(screen.getDisplayMatching(rect).id, primary.id)
+  assert.ok(rect.x + rect.width <= resized.x || rect.x >= resized.x + resized.width ||
+    rect.y + rect.height <= resized.y || rect.y >= resized.y + resized.height,
+    '独立窗口不应重叠 ' + JSON.stringify({ rect, resized }))
+  await drag(win, 'resize', 20, 40)
+  assert.deepEqual(win.getSize(), [348, 364])
+  await assert.rejects(js(win, 'stickyHost.layout({mode:"panel"})'))
+  await js(win, 'stickyHost.send({type:"navigate",panel:"search"})')
+  assert.deepEqual(await action(), { type: 'navigate', panel: 'search' })
   await assert.rejects(js(win, 'stickyHost.update("install")'))
   await js(win, 'stickyHost.send({type:"update-status",data:{phase:"available"}})')
   assert.equal(await js(main, 'actions.length'), 0)
@@ -127,18 +161,95 @@ async function exercise(BrowserWindow) {
   assert.equal(win.isMovable(), false)
   assert.equal(win.isResizable(), false)
   assert.equal(win.isAlwaysOnTop(), true)
+  const beforeClose = win.getBounds()
   await js(win, 'stickyHost.window("close")')
-  assert.deepEqual(await action(), { type: 'patch-note', id: note.id, patch: { desktop: false } })
-  note.desktop = false
+  const close = await action()
+  assert.deepEqual(close, { type: 'patch-note', id: note.id, patch: { desktop: false, archived: true } })
+  Object.assign(note, close.patch)
   assert.equal(await save(), true)
   assert.equal(all().length, 1)
+
+  note.archived = false
+  note.desktop = true
+  assert.equal(await save(), true)
+  const restored = await nextWindow('note')
+  assert.deepEqual(restored.getBounds(), beforeClose)
+  assert.deepEqual((await js(restored, 'stickyHost.load()')).note, note)
+  assert.equal(restored.isMovable(), false)
+  assert.equal(restored.isAlwaysOnTop(), true)
+  // Electron exposes setShape but no getter. Record the clip while still
+  // applying it to the real window, then verify the renderer's actual DPI.
+  const clips = new WeakMap()
+  const setShape = BrowserWindow.prototype.setShape
+  BrowserWindow.prototype.setShape = function (regions) {
+    setShape.call(this, regions)
+    clips.set(this, regions)
+  }
+  async function checkBookmark(win, display, height) {
+    const { workArea: a } = display
+    const width = process.platform === 'win32' ? 64 : 12
+    assert.deepEqual(win.getBounds(), {
+      x: a.x + a.width - width, y: a.y + Math.round((a.height - height) / 2), width, height
+    })
+    if (process.platform === 'win32') {
+      assert.deepEqual(clips.get(win), [{ x: width - 12, y: 0, width: 12, height }])
+    }
+    assert.equal(await js(win, 'devicePixelRatio'), display.scaleFactor)
+  }
+  note.desktop = false
+  note.hidden = 'right'
+  state.settings.font = 'maoken'
+  note.style = 'tape'
+  state.notes.push({ ...note, id: 'second', style: 'paw', font: 'xiaolai' })
+  await save()
+  const bar = await nextWindow('bookmarks')
+  assert.equal(await js(bar, 'stickyHost.id'), 'right')
+  const tabs = await js(bar, 'stickyHost.load()')
+  assert.deepEqual(tabs.notes.map(n => [n.style, n.font]), [['tape', 'maoken'], ['paw', 'xiaolai']])
+  await checkBookmark(bar, primary, 88)
+  await js(bar, 'stickyHost.bookmark({expand:true})')
+  if (process.platform === 'win32') assert.deepEqual(clips.get(bar), [])
+  assert.ok(Math.abs(bar.getSize()[0] - 198) <= 1)
+  assert.equal(bar.getBounds().x + bar.getSize()[0], area.x + area.width)
+  await js(bar, 'stickyHost.bookmark({open:"second"})')
+  assert.deepEqual(await action(), { type: 'restore-note', id: 'second' })
+  state.notes.pop()
+  await save()
+  await checkBookmark(bar, primary, 48)
+  note.hidden = null
+  await save()
+  assert.equal(all().length, 1)
+
+  for (const display of screen.getAllDisplays().filter(d => d.id !== primary.id)) {
+    pointerArea = display.workArea
+    const extra = { ...note, id: 'display-' + display.id, desktop: true }
+    state.notes.push(extra)
+    await save()
+    const other = await nextWindow('note')
+    assert.equal(screen.getDisplayMatching(other.getBounds()).id, display.id)
+    extra.hidden = 'right'
+    await save()
+    const edge = await nextWindow('bookmarks')
+    await checkBookmark(edge, display, 48)
+    await js(edge, 'stickyHost.bookmark({expand:true})')
+    await js(edge, 'stickyHost.bookmark({expand:false})')
+    await checkBookmark(edge, display, 48)
+    state.notes.pop()
+    await save()
+    assert.equal(all().length, 1)
+  }
+  pointerArea = area
+  BrowserWindow.prototype.setShape = setShape
 
   assert.equal(await js(main, 'stickyHost.remind([{id:3}])'), true)
   const cat = await nextWindow('reminder')
   assert.deepEqual(cat.getSize(), [384, 320])
   assert.equal(cat.isFocusable(), false)
-  await js(cat, 'stickyHost.send({type:"focus-task",id:3})')
-  assert.deepEqual(await action(), { type: 'focus-task', id: 3 })
+  for (const kind of ['event', 'task']) {
+    const actionData = { type: 'focus-item', kind, id: 3 }
+    await js(cat, 'stickyHost.send(' + JSON.stringify(actionData) + ')')
+    assert.deepEqual(await action(), actionData)
+  }
   assert.equal(await js(main, 'stickyHost.remind([])'), true)
   assert.equal(all().length, 1)
   assert.equal(main.isVisible(), false)

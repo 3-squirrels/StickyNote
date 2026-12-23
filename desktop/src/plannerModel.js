@@ -1,5 +1,7 @@
 // Dates are local calendar days. Store the clock reading separately so a task
 // doesn't silently move to the previous day when the plan is serialized.
+export const DEFAULT_EVENT_MINUTES = 5
+
 export function emptyPlanner() {
   return { events: [], tasks: [] }
 }
@@ -14,6 +16,27 @@ export function localDay(day, days = 0) {
   const result = new Date(day + 'T12:00:00')
   result.setDate(result.getDate() + days)
   return result
+}
+
+export function weekOf(day) {
+  const monday = (localDay(day).getDay() + 6) % 7
+  return Array.from({ length: 7 }, (_, i) => dateKey(localDay(day, i - monday)))
+}
+
+export function clockMinutes(time) {
+  const [hours, minutes] = time.split(':').map(Number)
+  return hours * 60 + minutes
+}
+
+const clock = minutes => pad(Math.floor(minutes / 60)) + ':' + pad(minutes % 60)
+const quarter = minutes => Math.max(0, Math.min(1440, Math.round(minutes / 15) * 15))
+
+// Both ends are boundaries, not inclusive cells. 24:00 denotes the end of
+// this day, while 00:00 is always a valid start at the top of the grid.
+export function selectTimeRange(from, to = from) {
+  const start = Math.min(1425, quarter(Math.min(from, to)))
+  const end = quarter(Math.max(from, to))
+  return { time: clock(start), endTime: clock(end > start ? end : Math.min(start + 30, 1440)) }
 }
 
 export function scheduledAt(item) {
@@ -58,11 +81,36 @@ export function saveItem(value, kind, draft, now = new Date(), clearConflicts = 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || dateKey(localDay(date)) !== date) {
     throw new Error('请检查日期')
   }
-  if (time && (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || !scheduledAt({ date, time }))) {
+  const validTime = /^([01]\d|2[0-3]):[0-5]\d$/
+  if (time && (!validTime.test(time) || !scheduledAt({ date, time }))) {
     throw new Error('请检查时间')
   }
-  const item = { id, title, date, time }
-  if (kind === 'event') {
+  const isEvent = kind === 'event'
+  const old = (isEvent ? value.events : value.tasks).find(item => item.id === id)
+  // Only a new event with no explicit choice gets a default. In particular,
+  // editing a pre-reminder event must not opt it in.
+  const automatic = isEvent && !draft.id && draft.minutes == null
+  const requested = automatic ? DEFAULT_EVENT_MINUTES : draft.minutes ?? (isEvent ? old?.minutes : 0)
+  const minutes = [5, 10].includes(requested) ? requested : 0
+  const item = { id, title, date, time, minutes: isEvent && !time ? 0 : minutes }
+  const same = sameTiming(old, item)
+  if (item.minutes && !same) {
+    if (!time) throw new Error('先选择具体时间，再设置提前提醒')
+    if (reminderAt(item) <= now) {
+      if (!automatic) throw new Error('提醒时间已过，请调整时间或选择“不提醒”')
+      item.minutes = 0
+    }
+  }
+  // Read the live flag, not the draft. A reminder may have fired while editing.
+  item.sent = Boolean(same && old.sent)
+
+  if (isEvent) {
+    if (draft.endTime) {
+      if (!time) throw new Error('请先选择开始时间')
+      if (draft.endTime !== '24:00' && !validTime.test(draft.endTime)) throw new Error('请检查结束时间')
+      if (draft.endTime <= time) throw new Error('结束时间应晚于开始时间')
+      item.endTime = draft.endTime
+    }
     const conflicts = getFollowersAtRisk(value, item, now)
     if (conflicts.length && !clearConflicts) {
       throw new Error('请确认是否关闭无法按时触发的提醒')
@@ -74,22 +122,12 @@ export function saveItem(value, kind, draft, now = new Date(), clearConflicts = 
     return { ...value, events: upsert(value.events, item), tasks }
   }
 
-  const old = value.tasks.find(task => task.id === id)
   const task = {
     ...item,
     eventId: source?.id || null,
     follow,
     done: old?.done || false,
-    minutes: [5, 10].includes(draft.minutes) ? draft.minutes : 0,
-    sent: false,
   }
-  const same = sameTiming(old, task)
-  if (task.minutes && !same) {
-    if (!task.time) throw new Error('先选择具体时间，再设置提前提醒')
-    if (reminderAt(task) <= now) throw new Error('提醒时间已过，请调整时间或选择“不提醒”')
-  }
-  // An unrelated edit must not re-arm a reminder delivered while the editor was open.
-  task.sent = Boolean(same && old.sent)
   return { ...value, tasks: upsert(value.tasks, task) }
 }
 
@@ -120,20 +158,28 @@ export function toggleTask(value, id, now = new Date()) {
 
 export function pollReminders(value, nowDate = new Date()) {
   const due = []
-  let tasks = null
-  value.tasks.forEach((task, index) => {
-    if (task.done || !task.minutes || task.sent || !task.time) return
-    const reminder = reminderAt(task)
-    if (!reminder || nowDate < reminder) return
-    // Catch up after sleep only while the task is still in the future.
-    const remaining = scheduledAt(task) - nowDate
-    if (remaining > 0) {
-      const { id, title, date, time } = task
-      const minutes = Math.ceil(remaining / 60000)
-      due.push({ id, title, date, time, minutes })
-    }
-    if (!tasks) tasks = value.tasks.slice()
-    tasks[index] = { ...task, sent: true }
-  })
-  return { value: tasks ? { ...value, tasks } : value, due }
+  function poll(items, kind) {
+    let next = items
+    items.forEach((item, index) => {
+      if (item.done || !item.minutes || item.sent || !item.time) return
+      const reminder = reminderAt(item)
+      if (!reminder || nowDate < reminder) return
+      // After sleep, mark expired reminders as handled but only display
+      // items that have not started yet.
+      const remaining = scheduledAt(item) - nowDate
+      if (remaining > 0) {
+        const { id, title, date, time } = item
+        const notice = { id, title, date, time, minutes: Math.ceil(remaining / 60000) }
+        if (kind === 'event') notice.kind = 'event'
+        due.push(notice)
+      }
+      if (next === items) next = items.slice()
+      next[index] = { ...item, sent: true }
+    })
+    return next
+  }
+  const events = poll(value.events, 'event')
+  const tasks = poll(value.tasks, 'task')
+  const changed = events !== value.events || tasks !== value.tasks
+  return { value: changed ? { ...value, events, tasks } : value, due }
 }

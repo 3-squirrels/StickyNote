@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ArrowRight, BellRinging, X } from '@phosphor-icons/react'
+import { BeanAvatar, BeanKitten, BeanPaw, BeanSticker } from './BeanKitten'
+import { JellyAvatar, JellyKitten, JellyPaws, JellySticker } from './JellyKitten'
 import './doodles.css'
 
 const ink = '#372923'
@@ -105,6 +107,11 @@ const drawings = {
     <path d="M54 21L49 30" stroke="#fff7c4" strokeWidth="4" />
   </>,
   cat: <CatHead cut />,
+  bean: <BeanSticker />,
+  'bean-wave': <BeanSticker waving />,
+  'jelly-nap': <JellySticker pose="nap" />,
+  'jelly-sit': <JellySticker pose="sit" />,
+  'jelly-ruff': <JellySticker pose="ruff" />,
   sun: <>
     <Cutout d="M54 8L63 24L78 10L79 30L99 27L89 45L105 54L88 62L101 80L81 79L82 99L64 87L56 104L46 87L29 99L28 80L10 81L23 63L7 56L24 45L11 29L31 31L30 12L45 24Z" color="#ff9850" />
     <path d="M54 23C98 22 99 87 54 88C14 89 11 25 54 23Z" fill={yellow} stroke="none" />
@@ -163,18 +170,31 @@ const drawings = {
 }
 
 export const stickers = [
+  ['jelly-nap', '果冻 · 趴趴睡', true], ['jelly-sit', '果冻 · 靠墙坐', true], ['jelly-ruff', '果冻 · 花边围脖', true],
+  ['bean', '小豆泥 · 爱心大头', true], ['bean-wave', '小豆泥 · 歪头举爪', true], ['cat', '小橘猫', true],
   ['smile', '笑眯眯'], ['cool', '耍酷'], ['heart', '爱心'], ['star', '小星星'],
-  ['flower', '雏菊'], ['cat', '小橘猫'], ['sun', '晴天'], ['spark', '闪闪发亮'],
+  ['flower', '雏菊'], ['sun', '晴天'], ['spark', '闪闪发亮'],
   ['laugh', '笑出泪'], ['kiss', '飞吻'], ['cry', '大哭'], ['angry', '生气'],
   ['shy', '害羞'], ['sad', '委屈'], ['like', '点赞'], ['sprout', '新芽'],
-].map(([id, label]) => ({ id, label }))
+].map(([id, label, character = false]) => ({ id, label, character }))
 
 export function Sticker({ type }) {
-  const chosen = stickers.find(sticker => sticker.id === type) || stickers[0]
+  const chosen = stickers.find(sticker => sticker.id === type) || { id: 'smile', label: '笑眯眯' }
   return <svg className="doodle-sticker" role="img" aria-label={chosen.label} width="100%" height="100%" viewBox="0 0 112 112"
     fill={ink} stroke={ink} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round">
     {drawings[chosen.id]}
   </svg>
+}
+
+const reminderArt = {
+  orange: { Avatar: () => <Sticker type="cat"/>, Cat: Kitten, Feet: Paws },
+  bean: { Avatar: BeanAvatar, Cat: BeanKitten, Feet: BeanPaw },
+  jelly: { Avatar: JellyAvatar, Cat: JellyKitten, Feet: JellyPaws },
+}
+
+export function ReminderAvatar({ character }) {
+  const { Avatar } = reminderArt[character] || reminderArt.orange
+  return <Avatar/>
 }
 
 function Paws() {
@@ -227,7 +247,7 @@ export function CatReminder({ items, ...props }) {
   return <ReminderBatch key={batch} items={items} {...props} />
 }
 
-function ReminderBatch({ items, onOpen, onClose, animate = true, autoClose = true }) {
+function ReminderBatch({ items, onOpen, onClose, character = 'orange', animate = true, autoClose = true, preview = false }) {
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const closeRef = useRef(onClose)
@@ -240,33 +260,34 @@ function ReminderBatch({ items, onOpen, onClose, animate = true, autoClose = tru
 
   const single = items.length === 1
   const first = items[0]
-  return <aside className={`doodle-reminder${animate ? ' doodle-play' : ''}`} aria-live="polite">
-    <Kitten />
+  const { Cat, Feet } = reminderArt[character] || reminderArt.orange
+  return <aside className={`doodle-reminder${animate ? ' doodle-play' : ''}`} data-character={character} aria-live="polite">
+    <Cat/>
     <div className="doodle-panel" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)} onBlur={event => setFocused(event.currentTarget.contains(event.relatedTarget))}>
       <div className="doodle-caption">
         <BellRinging size={18} weight="fill" />
-        {single ? `喵，${countdown(first)}！` : `喵，${items.length} 项待办提醒`}
+        {single ? `喵，${countdown(first)}！` : `喵，${items.length} 条提醒`}
         <button type="button" className="doodle-close" aria-label="关闭提醒" onClick={() => onClose()}><X size={17} weight="bold" /></button>
       </div>
       {single ? <>
         <strong className="doodle-task" title={first.title}>{first.title}</strong>
         <div className="doodle-footer">
           <time>{reminderTime(first)}</time>
-          <button type="button" className="doodle-open" onClick={() => onOpen(first.id)}>
-            查看待办 <ArrowRight size={15} weight="bold" />
+          <button type="button" className="doodle-open" onClick={() => onOpen(first)}>
+            {preview ? '返回设置' : first.kind === 'event' ? '查看日程' : '查看待办'} <ArrowRight size={15} weight="bold" />
           </button>
         </div>
       </> : <div className="doodle-list">
-        {items.map(item => <button key={item.id} type="button" title={item.title} onClick={() => onOpen(item.id)}>
+        {items.map(item => <button key={item.id} type="button" title={item.title} onClick={() => onOpen(item)}>
           <span>
             <strong>{item.title}</strong>
-            <time>{reminderTime(item)} · {countdown(item)}</time>
+            <time>{item.kind === 'event' ? '日程' : '待办'} · {reminderTime(item)} · {countdown(item)}</time>
           </span>
           <ArrowRight size={16} weight="bold" />
         </button>)}
       </div>}
     </div>
-    <Paws />
+    <Feet/>
   </aside>
 }

@@ -79,6 +79,44 @@ function sideAt(rect, area, tolerance) {
   return null
 }
 
+// Try the gaps alongside existing notes first. When the screen is full,
+// choose the least covered spot so the new note still has a grab area.
+function placeNote(area, occupied, size, saved) {
+  const initial = fit({ ...size, x: area.x + area.width - size.width - 28, y: area.y + 28 }, area)
+  if (saved && !occupied.some(r => Math.abs(r.x - saved.x) < 44 && Math.abs(r.y - saved.y) < 44)) return saved
+  const xs = [initial.x], ys = [initial.y]
+  for (const r of occupied) {
+    xs.push(r.x - initial.width, r.x + r.width)
+    ys.push(r.y + r.height, r.y - initial.height)
+  }
+  xs.push(area.x + 20, area.x)
+  ys.push(area.y + 20, area.y)
+  let best = initial, score = Infinity
+  for (const y of new Set(ys)) for (const x of new Set(xs)) {
+    const rect = fit({ ...initial, x, y }, area)
+    const cost = occupied.reduce((sum, other) => {
+      const w = Math.min(rect.x + rect.width, other.x + other.width) - Math.max(rect.x, other.x)
+      const h = Math.min(rect.y + rect.height, other.y + other.height) - Math.max(rect.y, other.y)
+      return sum + Math.max(0, w) * Math.max(0, h)
+    }, 0)
+    if (!cost) return rect
+    if (cost < score) { score = cost; best = rect }
+  }
+  if (occupied.some(r => r.x === best.x && r.y === best.y)) {
+    const gap = 36 * (1 + occupied.length % 5)
+    return fit({ ...best, x: best.x + (best.x > area.x + gap ? -gap : gap),
+      y: best.y + (best.y > area.y + gap ? -gap : gap) }, area)
+  }
+  return best
+}
+
+function bookmarkRect(side, area, count, expanded) {
+  const width = Math.min(area.width, expanded ? 198 : 12)
+  const height = Math.min(Math.floor(area.height * .9), count * 40 + 8)
+  return { width, height, x: side === 'left' ? area.x : area.x + area.width - width,
+    y: area.y + Math.round((area.height - height) / 2) }
+}
+
 const mime = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp' }
 const MB = 1024 * 1024
 
@@ -122,4 +160,4 @@ function openMarkdown(file) {
   return { name: path.basename(file), text, images: { ...images } }
 }
 
-module.exports = { jsonStore, validStudio, validGeometry, fit, sideAt, imageURI, openMarkdown, readBounded, imageExtensions: Object.keys(mime) }
+module.exports = { jsonStore, validStudio, validGeometry, fit, sideAt, placeNote, bookmarkRect, imageURI, openMarkdown, readBounded, imageExtensions: Object.keys(mime) }

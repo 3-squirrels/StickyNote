@@ -4,9 +4,10 @@ import {
   Clock, LinkSimple, ListChecks, Microphone, PencilSimple, Plus, Trash, X,
 } from '@phosphor-icons/react'
 import {
-  dateKey, emptyPlanner, getFollowersAtRisk, localDay, reminderAt, removeItem,
+  DEFAULT_EVENT_MINUTES, dateKey, emptyPlanner, getFollowersAtRisk, localDay, reminderAt, removeItem,
   saveItem, scheduledAt, toggleTask,
 } from './plannerModel.js'
+import WeekPicker from './WeekPicker.jsx'
 import './planner.css'
 
 const weekdays = ['日', '一', '二', '三', '四', '五', '六']
@@ -78,19 +79,19 @@ function DatePicker({ day, today, value, onSelect, expanded, onExpand }) {
   )
 }
 
-function Upcoming({ tasks, now, onShow }) {
-  const upcoming = tasks.filter(t => !t.done && !t.sent && reminderAt(t) > now)
+function Upcoming({ value, now, onShow }) {
+  const upcoming = [...value.events, ...value.tasks].filter(t => !t.done && !t.sent && reminderAt(t) > now)
     .sort((a, b) => reminderAt(a) - reminderAt(b)).slice(0, 3)
   return (
     <div className="sp-upcoming">
       <h3><Bell size={17} />接下来的提醒</h3>
-      {upcoming.length === 0 && <p>在待办里设置提前提醒，小猫会准时来找你。</p>}
-      {upcoming.map(task => {
-        const when = reminderAt(task)
+      {upcoming.length === 0 && <p>暂无即将到来的提醒。</p>}
+      {upcoming.map(item => {
+        const when = reminderAt(item)
         return (
-          <button type="button" key={task.id} onClick={() => onShow(task)}>
+          <button type="button" key={item.id} onClick={() => onShow(item)}>
             <time>{dateKey(when) === dateKey(now) ? '今天' : dayText(when)} {clockText(when)}</time>
-            <span>{task.title}</span>
+            <span>{item.title}</span>
           </button>
         )
       })}
@@ -107,9 +108,13 @@ function ItemEditor({ value, kind, initial, onCancel, onSave }) {
   const dialog = useRef(null)
   const titleInput = useRef(null)
   const isTask = kind === 'task'
+  const [calendar, setCalendar] = useState(!isTask && !initial.id)
   const source = isTask && value.events.find(e => e.id === draft.eventId)
   const label = isTask ? '待办' : '日程'
-  const when = reminderAt(draft)
+  // Leave an untouched default implicit so untimed or last-minute events can still be saved.
+  const automatic = !isTask && !initial.id && draft.minutes == null
+  const minutes = automatic ? DEFAULT_EVENT_MINUTES : draft.minutes ?? 0
+  const when = reminderAt({ ...draft, minutes })
   const affected = !isTask && initial.id ? getFollowersAtRisk(value, draft, new Date()) : []
   const linked = !isTask && value.tasks.some(t => t.eventId === initial.id)
   const update = changes => {
@@ -136,22 +141,27 @@ function ItemEditor({ value, kind, initial, onCancel, onSave }) {
   }
 
   const reminderHint = () => {
-    if (!draft.minutes) return null
+    if (!minutes) return null
     if (draft.done) return '待办已完成，提醒已暂停。'
-    if (!when) return '请先设定具体时间。'
-    const stamp = dateKey(when).replaceAll('-', '/') + ' ' + clockText(when)
-    const stored = value.tasks.find(task => task.id === draft.id)
+    if (!when) return isTask ? '请先设定具体时间。' : '设置开始时间后生效'
+    const stamp = (calendar ? dayText(when) : dateKey(when).replaceAll('-', '/')) + ' ' + clockText(when)
+    const stored = (isTask ? value.tasks : value.events).find(item => item.id === draft.id)
     if (stored?.sent && +reminderAt(stored) === +when) return stamp + ' 的提醒已结束'
+    if (automatic && when <= new Date()) return '提醒时间已过，保存后不提醒'
     if (when <= new Date()) return '提醒时间已过，请调整时间或选择“不提醒”。'
     return '将于 ' + stamp + ' 提醒'
   }
 
   return (
-    <dialog ref={dialog} className="sp-editor" aria-labelledby="sp-editor-heading"
+    <dialog ref={dialog} className={'sp-editor' + (calendar && !deleting ? ' sp-calendar-editor' : '')} aria-labelledby="sp-editor-heading"
       onCancel={e => { e.preventDefault(); deleting ? setDeleting(false) : onCancel() }}>
       <form onSubmit={submit}>
         <header>
           <h2 id="sp-editor-heading">{deleting ? '删除' : initial.id ? '编辑' : '添加'}{label}</h2>
+          {!isTask && !deleting && <button type="button" className="sp-time-mode" onClick={() => {
+            if (!draft.date) update({ date: initial.date })
+            setCalendar(!calendar)
+          }}>{calendar ? <Clock size={15}/> : <CalendarBlank size={15}/>}{calendar ? '手动选时' : '日历选时'}</button>}
           <IconButton icon={X} label="关闭" onClick={onCancel} />
         </header>
         {deleting ? (
@@ -186,35 +196,39 @@ function ItemEditor({ value, kind, initial, onCancel, onSave }) {
                 </label>
               </div>
             )}
-            <div className="sp-when">
+            {calendar ? <WeekPicker draft={draft} events={value.events} onChange={update}
+              onPicked={() => titleInput.current?.focus({preventScroll:true})}/> :
+            <div className={'sp-when' + (!isTask ? ' sp-event-time' : '')}>
               <label>日期
                 <input type="date" aria-label="日期" min="1000-01-01" max="9999-12-31" required
                   value={draft.date} onChange={e => update({ date: e.target.value, follow: false })} />
               </label>
               <div>
                 <div className="sp-time-label">
-                  <label htmlFor="sp-time">时间（可选）</label>
+                  <label htmlFor="sp-time">{isTask ? '时间（可选）' : '开始时间'}</label>
                   {draft.time && <button type="button" aria-label="清除时间"
-                    onClick={() => update({ time: '', follow: false, minutes: 0 })}>清除</button>}
+                    onClick={() => update({ time: '', endTime: '', follow: false, minutes: automatic ? undefined : 0 })}>清除</button>}
                 </div>
                 <input id="sp-time" type="time" aria-label="时间" value={draft.time}
-                  onChange={e => update({ time: e.target.value, follow: false })} />
+                  onChange={e => update({ time: e.target.value, endTime: e.target.value ? draft.endTime : '', follow: false })} />
               </div>
-            </div>
-            {isTask && (
-              <fieldset className="sp-remind">
-                <legend>提前提醒</legend>
-                <div>
-                  {[0, 5, 10].map(minutes =>
-                    <button type="button" key={minutes} aria-pressed={draft.minutes === minutes}
-                      onClick={() => update({ minutes })}>
-                      {minutes === 0 ? '不提醒' : '提前 ' + minutes + ' 分钟'}
-                    </button>
-                  )}
-                </div>
-                {draft.minutes > 0 && <p aria-live="polite" className="sp-helper">{reminderHint()}</p>}
-              </fieldset>
-            )}
+              {!isTask && <label>结束时间{draft.endTime === '24:00' ? '（次日）' : '（可选）'}
+                <input type="time" aria-label="结束时间" value={draft.endTime === '24:00' ? '00:00' : draft.endTime || ''}
+                  disabled={!draft.time} onChange={e => update({ endTime: e.target.value === '00:00' ? '24:00' : e.target.value })}/>
+              </label>}
+            </div>}
+            <fieldset className="sp-remind" aria-label="提前提醒">
+              {!calendar && <legend>提前提醒</legend>}
+              <div>
+                {[0, 5, 10].map(option =>
+                  <button type="button" key={option} aria-pressed={minutes === option}
+                    onClick={() => update({ minutes: option })}>
+                    {option === 0 ? '不提醒' : '提前 ' + option + ' 分钟'}
+                  </button>
+                )}
+              </div>
+              {!calendar && minutes > 0 && <p aria-live="polite" className="sp-helper">{reminderHint()}</p>}
+            </fieldset>
             {affected.length > 0 && (
               <label className="sp-conflict">
                 <input type="checkbox" checked={confirmClear} onChange={e => {
@@ -227,6 +241,7 @@ function ItemEditor({ value, kind, initial, onCancel, onSave }) {
             {error && <p className="sp-alert" role="alert">{error}</p>}
             <footer>
               {initial.id && <IconButton icon={Trash} label={'删除' + label} className="sp-remove" onClick={() => setDeleting(true)} />}
+              {calendar && minutes > 0 && <span className="sp-reminder-time" aria-live="polite"><Bell size={14}/>{reminderHint()}</span>}
               <button type="button" className="sp-secondary" onClick={onCancel}>取消</button>
               <button type="submit" className="sp-primary">保存</button>
             </footer>
@@ -237,12 +252,22 @@ function ItemEditor({ value, kind, initial, onCancel, onSave }) {
   )
 }
 
+function ReminderButton({ item, onEdit }) {
+  const active = item.minutes && !item.done
+  const reminder = active ? '提前 ' + item.minutes + ' 分钟' : '设置提醒'
+  return (
+    <button type="button" className={'sp-bell' + (active ? ' sp-active' : '')}
+      title={reminder} aria-label={item.title + '，' + reminder} onClick={onEdit}>
+      {active ? <><BellRinging size={16} />{item.sent ? '已结束' : item.minutes + ' 分钟'}</> : <Bell size={17} />}
+    </button>
+  )
+}
+
 function TaskRow({ item, source, now, onToggle, onEdit }) {
   const time = scheduledAt(item)
   const overdue = !item.done && time && time < now
-  const reminder = item.minutes ? '提前 ' + item.minutes + ' 分钟' : '设置提醒'
   return (
-    <div className={'sp-task' + (item.done ? ' sp-done' : '')} data-task={item.id}>
+    <div className={'sp-task' + (item.done ? ' sp-done' : '')} data-item={item.id}>
       <button type="button" className="sp-check" role="checkbox" aria-checked={item.done}
         aria-label={item.title} onClick={onToggle}>
         {item.done && <Check size={14} weight="bold" />}
@@ -256,16 +281,13 @@ function TaskRow({ item, source, now, onToggle, onEdit }) {
           {source && <span><LinkSimple size={14} />{source.title}</span>}
         </small>}
       </button>
-      <button type="button" className={'sp-bell' + (item.minutes && !item.done ? ' sp-active' : '')}
-        title={reminder} aria-label={item.title + '，' + reminder} onClick={onEdit}>
-        {item.minutes && !item.done ? <><BellRinging size={16} />{item.sent ? '已结束' : item.minutes + ' 分钟'}</> : <Bell size={17} />}
-      </button>
+      <ReminderButton item={item} onEdit={onEdit} />
       <IconButton icon={PencilSimple} label={'编辑待办 ' + item.title} className="sp-pencil" onClick={onEdit} />
     </div>
   )
 }
 
-export default function Planner({ value = emptyPlanner(), onChange, focusTaskId, onFocusHandled }) {
+export default function Planner({ value = emptyPlanner(), onChange, focusItem, onFocusHandled }) {
   const [day, setDay] = useState(() => dateKey())
   const [expanded, setExpanded] = useState(false)
   const [editor, setEditor] = useState(null)
@@ -284,10 +306,10 @@ export default function Planner({ value = emptyPlanner(), onChange, focusTaskId,
     title: '', date: day, time: source?.time || '', minutes: 0,
     eventId: source?.id || null, follow: Boolean(source),
   })
-  function showTask(task) {
+  function showItem(item) {
     setExpanded(false)
-    setDay(task.date)
-    setHighlight({ id: task.id })
+    setDay(item.date)
+    setHighlight({ id: item.id })
   }
 
   useEffect(() => {
@@ -295,17 +317,18 @@ export default function Planner({ value = emptyPlanner(), onChange, focusTaskId,
     return () => clearInterval(timer)
   }, [])
   useEffect(() => {
-    if (!focusTaskId || editor) return
-    const task = value.tasks.find(item => item.id === focusTaskId)
-    if (task) showTask(task)
+    if (!focusItem || editor) return
+    const items = focusItem.kind === 'event' ? value.events : value.tasks
+    const target = items.find(item => item.id === focusItem.id)
+    if (target) showItem(target)
     onFocusHandled?.()
-  }, [focusTaskId, editor, onFocusHandled, value.tasks])
+  }, [focusItem, editor, onFocusHandled, value])
   useLayoutEffect(() => {
     scroll.current.scrollTop = 0
   }, [day])
   useEffect(() => {
     if (!highlight) return
-    const row = [...scroll.current.querySelectorAll('[data-task]')].find(el => el.dataset.task === highlight.id)
+    const row = [...scroll.current.querySelectorAll('[data-item]')].find(el => el.dataset.item === highlight.id)
     if (row) {
       row.scrollIntoView({ block: 'nearest' })
       row.classList.add('sp-highlight')
@@ -319,7 +342,7 @@ export default function Planner({ value = emptyPlanner(), onChange, focusTaskId,
       <aside className="sp-aside" data-expanded={expanded}>
         <DatePicker value={value} day={day} today={today} onSelect={setDay}
           expanded={expanded} onExpand={setExpanded} />
-        <Upcoming tasks={value.tasks} now={now} onShow={showTask} />
+        <Upcoming value={value} now={now} onShow={showItem} />
       </aside>
       <div className="sp-page">
         <header className="sp-day">
@@ -345,12 +368,13 @@ export default function Planner({ value = emptyPlanner(), onChange, focusTaskId,
               <button type="button" className="sp-add" onClick={addEvent}><Plus size={15} weight="bold" />添加日程</button>
             </div>
             {events.map(item => (
-              <div key={item.id} className="sp-event">
-                <time>{item.time || '待定'}</time>
+              <div key={item.id} className="sp-event" data-item={item.id}>
+                <time>{item.time || '待定'}{item.endTime && <span>{item.endTime}</span>}</time>
                 <i />
                 <button type="button" className="sp-title" onClick={() => edit('event', item)}>
                   <span>{item.title}</span>
                 </button>
+                <ReminderButton item={item} onEdit={() => edit('event', item)} />
                 <button type="button" className="sp-link" onClick={() => addTask(item)}>
                   <Plus size={13} weight="bold" />加待办
                 </button>
