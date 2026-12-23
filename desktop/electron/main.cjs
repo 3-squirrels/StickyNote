@@ -133,6 +133,9 @@ function spawn(role, id, payload, options, focus = false) {
   })
   wc.setWindowOpenHandler(() => ({ action: 'deny' }))
   wc.on('will-navigate', event => event.preventDefault())
+  wc.on('did-start-navigation', event => {
+    if (event.isMainFrame && !event.isSameDocument) restorePopover(record)
+  })
   wc.on('will-redirect', event => event.preventDefault())
   wc.on('will-attach-webview', event => event.preventDefault())
   win.once('ready-to-show', () => {

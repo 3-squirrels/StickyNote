@@ -226,14 +226,14 @@ function Popup({anchor,close,children}) {
     if(anchor.type!=='font')return
     const note=anchor.trigger?.closest('.mini-window')
     const native=host&&note
-    const originalHeight=window.innerHeight
+    let noteHeight=window.innerHeight
     const panelHeight=el.current.getBoundingClientRect().height
     const unsubscribe=native?host.subscribe(event=>{if(event.type==='popover-close')close()}):null
     let cancelled=false
     const position=()=>{
       if(cancelled||!el.current||!anchor.trigger?.isConnected)return
       const panel=el.current.getBoundingClientRect()
-      if(native)note.style.setProperty('--note-window-height',Math.max(1,Math.min(originalHeight,window.innerHeight-panelHeight-12))+'px')
+      if(native)note.style.setProperty('--note-window-height',Math.max(1,Math.min(noteHeight,window.innerHeight-panelHeight-12))+'px')
       else if(note){
         note.style.removeProperty('--popover-lift')
         const toolbar=anchor.trigger.closest('.tools').getBoundingClientRect()
@@ -247,8 +247,13 @@ function Popup({anchor,close,children}) {
         top,maxHeight:Math.max(0,window.innerHeight-top-10)})
     }
     if(native){
-      note.style.setProperty('--note-window-height',originalHeight+'px')
-      host.popover(panelHeight+12).then(position).catch(close)
+      note.style.setProperty('--note-window-height',noteHeight+'px')
+      host.popover(panelHeight+12).then(result=>{
+        if(cancelled)return
+        if(!Number.isFinite(result?.height)){close();return}
+        noteHeight=result.height
+        position()
+      }).catch(()=>{if(!cancelled)close()})
     }else position()
     window.addEventListener('resize',position)
     return ()=>{
