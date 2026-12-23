@@ -10,6 +10,7 @@
 .bookmarks-root[data-side="left"]{left:0}
 .bookmarks-root[data-side="right"]{right:0;align-items:flex-end;--slide:calc(100% - 11px)}
 .bookmark-tab{
+  touch-action:none;cursor:grab;user-select:none;
   flex:none;display:flex;align-items:center;justify-content:flex-end;
   height:40px;width:12px;--inset:1px;padding-right:var(--inset);overflow:clip;pointer-events:auto;
   color:#392f26;font:16px/1.3 var(--note-font,maoken,var(--ui));
@@ -24,6 +25,7 @@
 }
 .bookmark-caption{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
 .bookmark-tab:active .bookmark-slip{filter:brightness(.96)}
+.bookmark-tab:active{cursor:grabbing}
 /* Mirror the paper only. Its fastener always stays on the exposed tip. */
 .bookmarks-root[data-side="left"] .bookmark-slip{padding:0 28px 0 12px;justify-content:flex-end}
 .bookmarks-root[data-side="left"] .bookmark-stock{transform:scaleX(-1)}

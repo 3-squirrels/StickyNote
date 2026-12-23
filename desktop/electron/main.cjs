@@ -3,7 +3,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { isDeepStrictEqual } = require('node:util')
-const { jsonStore, validStudio, validGeometry, fit, sideAt, placeNote, bookmarkRect, imageURI, openMarkdown, readBounded, imageExtensions } = require('./support.cjs')
+const { jsonStore, validStudio, validGeometry, fit, sideAt, topDockHit, placeNote, bookmarkRect, imageURI, openMarkdown, readBounded, imageExtensions } = require('./support.cjs')
 const { createUpdates } = require('./updates.cjs')
 
 const name = 'StickyNote Studio'
@@ -133,9 +133,13 @@ function spawn(role, id, payload, options, focus = false) {
   })
   wc.setWindowOpenHandler(() => ({ action: 'deny' }))
   wc.on('will-navigate', event => event.preventDefault())
+  wc.on('did-start-navigation', event => {
+    if (event.isMainFrame && !event.isSameDocument) restorePopover(record)
+  })
   wc.on('will-redirect', event => event.preventDefault())
   wc.on('will-attach-webview', event => event.preventDefault())
   win.once('ready-to-show', () => {
+    if (record.payload?.note?.hidden === 'top') return
     if (!isMain || !layout.folded) show(win, focus)
   })
   const loaded = dev ? win.loadURL(entry.href) : win.loadFile(index)
@@ -200,6 +204,32 @@ function anchoredBounds(mode) {
   return fit({ x: anchor.x + anchor.width - width, y: anchor.y, width, height }, areaFor(anchor))
 }
 
+function restorePopover(record, notify = false) {
+  if (!record?.popoverBounds) return
+  const bounds = record.popoverBounds
+  record.popoverBounds = null
+  record.win.setBounds(bounds)
+  if (notify) emit(record.win, { type: 'popover-close' })
+}
+
+// The font controls need room below the note without resizing the paper or
+// writing their temporary frame height into the saved desktop geometry.
+function popover(record, extraHeight) {
+  if (!Number.isFinite(extraHeight) || extraHeight < 0) return false
+  if (extraHeight === 0) {
+    restorePopover(record)
+    return true
+  }
+  if (record.role !== 'note' && !(record.role === 'main' && layout.mode === 'mini' && layout.id)) return false
+  const bounds = record.popoverBounds || record.win.getBounds()
+  record.popoverBounds = bounds
+  const area = areaFor(bounds)
+  const height = Math.min(area.height, bounds.height + Math.ceil(extraHeight))
+  record.win.setBounds({ ...bounds, height,
+    y: Math.max(area.y, Math.min(bounds.y, area.y + area.height - height)) })
+  return { height: bounds.height }
+}
+
 function setLayout(next) {
   if (!next || !Object.hasOwn(layouts, next.mode)) return false
   const { mode, id } = next
@@ -207,6 +237,7 @@ function setLayout(next) {
   const top = mode === 'mini' && !!next.top
   const folded = mode === 'mini' && !id && !!next.folded
   const changed = id !== layout.id
+  if (changed || mode !== layout.mode || folded) restorePopover(windows.get(main.webContents), true)
   if (changed && id) {
     anchor = savedBounds(id) || anchor
     remember(id, anchor)
@@ -226,12 +257,25 @@ function finishMove(record, bounds, original) {
   const isMain = record.role === 'main'
   const id = isMain ? layout.id : record.id
   const side = id && sideAt(bounds, areaFor(bounds), 8)
+  const wasTop = record.payload?.note?.hidden === 'top'
   if (side) {
+    if (side === 'top') remember('@top:' + id, bounds)
+    if (wasTop && side === 'top') {
+      record.topDock = { expanded: false, suppressed: true }
+      record.win.hide()
+      return
+    }
     // Restore to the position before the drag, not to the screen edge.
     record.win.setBounds(savedBounds(id) || original)
     emit(main, { type: 'patch-note', id, patch: { hidden: side } })
   } else if (isMain) saveMini(bounds)
-  else remember(id, bounds)
+  else {
+    remember(id, bounds)
+    if (wasTop) {
+      record.topDock = null
+      emit(main, { type: 'patch-note', id, patch: { hidden: null, archived: false } })
+    }
+  }
 }
 
 function attachWindowDrag(win) {
@@ -239,7 +283,10 @@ function attachWindowDrag(win) {
   let start
   win.on('will-move', event => {
     if (win === main ? layout.locked : record.payload.note.locked) event.preventDefault()
-    else start ??= win.getBounds()
+    else {
+      restorePopover(record, true)
+      start ??= win.getBounds()
+    }
   })
   win.on('moved', () => {
     if (!start) return
@@ -263,6 +310,7 @@ function gesture(record, input) {
   }
   if (!Number.isFinite(input?.x) || !Number.isFinite(input?.y)) return
   if (input.action === 'move' || input.action === 'resize') {
+    restorePopover(record, true)
     record.drag = { ...input, start: win.getBounds(), id: mini ? layout.id : record.id }
     return
   }
@@ -287,27 +335,73 @@ function gesture(record, input) {
   if (!resizing) {
     if (dx || dy) finishMove(record, bounds, start)
   } else if (mini) saveMini(bounds)
-  else remember(record.id, bounds)
+  else if (record.payload.note.hidden === 'top') {
+    remember('@top:' + record.id, bounds)
+    remember(record.id, { ...(savedBounds(record.id) || bounds), width: bounds.width, height: bounds.height })
+  } else remember(record.id, bounds)
 }
 
 function createNote(note, restoring) {
   const id = note.id
   const saved = savedBounds(id)
   const occupied = [anchor, ...Array.from(notes.values(), w => w.getBounds())]
-  const rect = placeNote(saved ? areaFor(saved) : pointerArea(), occupied, saved || noteSize, saved)
+  let rect = placeNote(saved ? areaFor(saved) : pointerArea(), occupied, saved || noteSize, saved)
+  if (note.hidden === 'top') {
+    rect = positions['@top:' + id] || saved || rect
+    const area = areaFor(rect)
+    rect = fit({ ...rect, y: area.y }, area, miniMin.width, miniMin.height)
+  }
   const win = spawn('note', id, payloadFor({ note }), {
     ...rect, alwaysOnTop: !!note.top, movable: !note.locked
   }, !restoring)
   win.setBounds(rect)
   notes.set(id, win)
-  if (rect !== saved) remember(id, rect)
+  if (note.hidden === 'top') {
+    windows.get(win.webContents).topDock = { expanded: false, suppressed: true }
+    remember('@top:' + id, rect)
+  } else if (rect !== saved) remember(id, rect)
   attachWindowDrag(win)
   win.on('close', event => {
     if (quitting) return
     event.preventDefault()
+    restorePopover(windows.get(win.webContents), true)
     win.hide()
-    emit(main, { type: 'patch-note', id, patch: { desktop: false, archived: true } })
+    emit(main, { type: 'patch-note', id, patch: { desktop: false, archived: true,
+      ...(windows.get(win.webContents).payload.note.hidden === 'top' ? { hidden: null } : {}) } })
   })
+}
+
+function pollTopNotes() {
+  const point = screen.getCursorScreenPoint()
+  for (const win of notes.values()) {
+    const record = windows.get(win.webContents)
+    const dock = record.topDock
+    if (!dock || record.drag || win.webContents.isLoading()) continue
+    const rect = win.getBounds()
+    const display = screen.getDisplayMatching(rect).bounds
+    const hit = topDockHit(point, rect, display, dock.expanded)
+    if (dock.suppressed) {
+      if (!hit) dock.suppressed = false
+      continue
+    }
+    if (hit) {
+      dock.leftAt = null
+      if (!dock.expanded) {
+        dock.expanded = true
+        // A hover reveal must be visible even if this note normally isn't pinned.
+        win.setAlwaysOnTop(true)
+        show(win, false)
+      }
+    } else if (dock.expanded) {
+      dock.leftAt ??= Date.now()
+      if (Date.now() - dock.leftAt >= 300) {
+        dock.expanded = false
+        restorePopover(record, true)
+        win.hide()
+        win.setAlwaysOnTop(!!record.payload.note.top)
+      }
+    }
+  }
 }
 
 // Windows can give a narrow transparent window a 64px native frame. At a
@@ -319,13 +413,38 @@ function bookmarkFrame(rect, side) {
 }
 
 function resizeBookmarks(record, expanded) {
-  const rect = bookmarkRect(record.id, record.area, record.payload.notes.length, expanded)
+  record.expanded = expanded
+  const rect = bookmarkRect(record.id, record.area, record.payload.notes.length, expanded, record.y)
   const frame = bookmarkFrame(rect, record.id)
   record.win.setBounds(frame)
   if (process.platform === 'win32') {
     record.win.setShape(frame.width === rect.width ? [] : [
       { x: rect.x - frame.x, y: 0, width: rect.width, height: rect.height }
     ])
+  }
+}
+
+function moveBookmarks(record, input) {
+  if (!Number.isFinite(input?.x) || !Number.isFinite(input?.y)) return
+  if (input.action === 'start') {
+    record.drag = { y: input.y, bounds: record.win.getBounds(), previousY: record.y }
+    return
+  }
+  const drag = record.drag
+  if (!drag) return
+  if (input.action === 'cancel') {
+    record.y = drag.previousY
+    record.drag = null
+    resizeBookmarks(record, record.expanded)
+    return
+  }
+  if (!['change', 'end'].includes(input.action)) return
+  record.y = bookmarkRect(record.id, record.area, record.payload.notes.length,
+    record.expanded, drag.bounds.y + input.y - drag.y).y
+  resizeBookmarks(record, record.expanded)
+  if (input.action === 'end') {
+    record.drag = null
+    remember('@bookmarks:' + record.id, record.win.getBounds())
   }
 }
 
@@ -342,13 +461,15 @@ function syncBookmarks(side) {
     title: title.trim().slice(0, 80), text: text.trim().slice(0, 80)
   })) }
   if (!win) {
-    const area = positions[list[0].id] ? areaFor(positions[list[0].id]) : areaFor(anchor)
+    const saved = positions['@bookmarks:' + side]
+    const area = saved ? areaFor(saved) : positions[list[0].id] ? areaFor(positions[list[0].id]) : areaFor(anchor)
     const bar = spawn('bookmarks', side, payload, {
       ...bookmarkFrame(bookmarkRect(side, area, list.length, false), side),
       movable: false, alwaysOnTop: true, focusable: false
     })
     const record = windows.get(bar.webContents)
     record.area = area
+    record.y = saved?.y
     bookmarks.set(side, bar)
     resizeBookmarks(record, false)
     return
@@ -357,13 +478,14 @@ function syncBookmarks(side) {
   if (isDeepStrictEqual(record.payload, payload)) return
   const changed = record.payload.notes.length !== list.length
   update(win, payload)
-  if (changed) resizeBookmarks(record, false)
+  if (changed) resizeBookmarks(record, record.expanded)
 }
 
 function reconcile(restoring = false) {
   const active = new Set()
   for (const note of state?.notes || []) {
-    if (!note.desktop || note.archived || note.deleted || note.hidden || !note.id || note.sample === true) continue
+    if ((!note.desktop && note.hidden !== 'top') || note.archived || note.deleted ||
+        (note.hidden && note.hidden !== 'top') || !note.id || note.sample === true) continue
     active.add(note.id)
     const win = notes.get(note.id)
     if (!win) {
@@ -371,9 +493,26 @@ function reconcile(restoring = false) {
       continue
     }
     const payload = payloadFor({ note })
-    const old = windows.get(win.webContents).payload
+    const record = windows.get(win.webContents)
+    const old = record.payload
     if (old.note.top !== note.top) win.setAlwaysOnTop(!!note.top)
     if (old.note.locked !== note.locked) win.setMovable(!note.locked)
+    if (old.note.hidden !== note.hidden) {
+      restorePopover(record, true)
+      if (note.hidden === 'top') {
+        const rect = positions['@top:' + note.id] || win.getBounds()
+        const bounds = fit({ ...rect, y: areaFor(rect).y }, areaFor(rect), miniMin.width, miniMin.height)
+        win.setBounds(bounds)
+        remember('@top:' + note.id, bounds)
+        record.topDock = { expanded: false, suppressed: true }
+        win.hide()
+      } else {
+        record.topDock = null
+        win.setAlwaysOnTop(!!note.top)
+        win.setBounds(savedBounds(note.id) || win.getBounds())
+        show(win)
+      }
+    }
     if (!isDeepStrictEqual(old, payload)) update(win, payload)
   }
   for (const [id, win] of notes) {
@@ -468,9 +607,11 @@ function ipc(method, handler, mainOnly = false) {
 
 function setupIPC() {
   ipc('gesture', gesture)
+  ipc('popover', popover)
   ipc('bookmark', (record, action) => {
     if (record.role !== 'bookmarks') return false
-    if (typeof action?.expand === 'boolean') resizeBookmarks(record, action.expand)
+    if (action?.move) moveBookmarks(record, action.move)
+    if (typeof action?.expand === 'boolean' && !record.drag) resizeBookmarks(record, action.expand)
     if (action?.open && hidden(record.id).some(n => n.id === action.open)) {
       emit(main, { type: 'restore-note', id: action.open })
     }
@@ -545,13 +686,20 @@ function fitWindows() {
   for (const win of bookmarks.values()) {
     const record = windows.get(win.webContents)
     record.area = areaFor(win.getBounds())
-    resizeBookmarks(record, false)
+    resizeBookmarks(record, record.expanded)
   }
   for (const win of [main, ...notes.values(), reminder]) {
     if (!win || win.isDestroyed()) continue
+    restorePopover(windows.get(win.webContents), true)
     const bounds = win.getBounds()
     const area = areaFor(bounds)
     win.setBounds(fit(bounds, area))
+    const record = windows.get(win.webContents)
+    if (record.topDock) {
+      const rect = fit({ ...bounds, y: area.y }, area, miniMin.width, miniMin.height)
+      win.setBounds(rect)
+      remember('@top:' + record.id, rect)
+    }
   }
 }
 
@@ -574,6 +722,7 @@ function start() {
   main.on('close', event => {
     if (!quitting && (tray || headless)) {
       event.preventDefault()
+      restorePopover(windows.get(main.webContents), true)
       main.hide()
     } else if (!quitting) {
       event.preventDefault()
@@ -586,6 +735,8 @@ function start() {
   }
   screen.on('display-removed', fitWindows)
   screen.on('display-metrics-changed', fitWindows)
+  const topTimer = setInterval(pollTopNotes, 80)
+  app.once('will-quit', () => clearInterval(topTimer))
 }
 
 if (!app.requestSingleInstanceLock()) {

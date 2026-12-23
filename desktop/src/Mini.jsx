@@ -93,10 +93,41 @@ export function BrowserDesk({notes,level,bring,...props}) {
     for(const [id,autoRect] of placed)props.patch(id,{autoRect})
   })
   return notes.map((note,i)=>
-    <Mini {...props} key={note.id} note={note} bounds={positions.get(note.id)} zIndex={level[note.id]||i+1} raise={()=>bring(note.id)}/>)
+    <Mini {...props} key={note.id} note={note} bounds={positions.get(note.id)}
+      zIndex={(note.top?1000000:0)+(level[note.id]||i+1)} raise={()=>bring(note.id)}/>)
 }
 
-export function Mini({note,create,patch,settings,go,open,focus,bounds,zIndex,raise}) {
+export function BrowserTopDock({notes,...props}) {
+  return notes.map(note=><TopNote key={note.id} note={note} {...props}/>)
+}
+
+function TopNote({note,...props}) {
+  const [shown,reveal]=useState(false)
+  const [,refresh]=useState(0)
+  const moving=useRef(false),timer=useRef()
+  const bounds=fitCard({...dimensions,left:(innerWidth-dimensions.width)/2,
+    ...(note.browserRect||note.autoRect),top:0})
+  const enter=()=>{clearTimeout(timer.current);reveal(true)}
+  const leave=()=>{
+    clearTimeout(timer.current)
+    if(!moving.current)timer.current=setTimeout(()=>reveal(false),180)
+  }
+  useEffect(()=>{
+    const resized=()=>refresh(n=>n+1)
+    window.addEventListener('resize',resized)
+    return ()=>{clearTimeout(timer.current);window.removeEventListener('resize',resized)}
+  },[])
+  return <div onPointerEnter={enter} onPointerLeave={leave} onFocus={enter} onBlur={e=>{
+    if(!e.currentTarget.contains(e.relatedTarget))leave()
+  }}>
+    <button className="top-dock-trigger" aria-label={'展开顶部便签 · '+(note.title||'空白便签')}
+      style={{left:bounds.left,width:bounds.width}} onPointerEnter={enter} onClick={enter}/>
+    {shown&&<Mini {...props} note={note} bounds={bounds} zIndex={2000000}
+      onMoving={value=>{moving.current=value;if(value)clearTimeout(timer.current)}}/>}
+  </div>
+}
+
+export function Mini({note,create,patch,settings,go,open,focus,bounds,zIndex,raise,onMoving}) {
   const [menu,show]=useState(false)
   const [pos,move]=useState(null)
   function start(e) {
@@ -107,6 +138,7 @@ export function Mini({note,create,patch,settings,go,open,focus,bounds,zIndex,rai
     e.preventDefault()
     const el=e.currentTarget
     const x=e.clientX,y=e.clientY
+    onMoving?.(true)
     const send=(action,p)=>{
       // Some pointer sources report (0, 0) for every screen coordinate.
       const point=p.screenX||p.screenY?{x:p.screenX,y:p.screenY}
@@ -126,12 +158,14 @@ export function Mini({note,create,patch,settings,go,open,focus,bounds,zIndex,rai
       el.onpointermove=el.onlostpointercapture=el.onpointercancel=el.onpointerup=null
       el.classList.remove('dragging')
       const cancel=p.type!=='pointerup'
+      onMoving?.(false)
       if(host){send(cancel?'cancel':'end',p);return}
       move(null)
       if(cancel||(!resize&&p.clientX===x&&p.clientY===y))return
       const result=rect(p)
-      const hidden=!resize&&(result.left<=8?'left':result.left+result.width>=innerWidth-8?'right':null)
-      patch(note.id,hidden?{hidden}:{browserRect:result})
+      const hidden=resize?note.hidden:
+        result.left<=8?'left':result.left+result.width>=innerWidth-8?'right':result.top<=8?'top':null
+      patch(note.id,{hidden,browserRect:result})
     }
   }
   return <div className={'mini-window'+(host?' native':'')+(menu?' has-menu':'')}

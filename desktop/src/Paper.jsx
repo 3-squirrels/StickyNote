@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react'
+import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {createPortal} from 'react-dom'
 import {BookOpenText, GearSix, SlidersHorizontal, ArrowCounterClockwise, ArrowsOutSimple, Check, DotsThree, ImageSquare, ListChecks,
   LockKey, Minus, Monitor, Palette, Plus, PushPin, SidebarSimple, Smiley, Trash, X, TextT} from '@phosphor-icons/react'
@@ -9,9 +9,9 @@ import {clamp,face,papers,placeSticker,stickerAngle,stickerMin,stickerMax,
 import './paper.css'
 
 export const host=window.stickyHost
-export function Icon({name,icon:Glyph,active=false,...props}) {
+export function Icon({name,icon:Glyph,active=false,weight,...props}) {
   return <button type="button" className={'ico'+(active?' on':'')} title={name} aria-label={name} {...props}>
-    <Glyph size={20} weight={active?'fill':'regular'}/>
+    <Glyph size={20} weight={weight||(active?'fill':'regular')}/>
   </button>
 }
 
@@ -221,6 +221,50 @@ function List({note,patch}) {
 }
 function Popup({anchor,close,children}) {
   const el=useRef()
+  const [placement,place]=useState(null)
+  useLayoutEffect(()=>{
+    if(anchor.type!=='font')return
+    const note=anchor.trigger?.closest('.mini-window')
+    const native=host&&note
+    let noteHeight=window.innerHeight
+    const panelHeight=el.current.getBoundingClientRect().height
+    const unsubscribe=native?host.subscribe(event=>{if(event.type==='popover-close')close()}):null
+    let cancelled=false
+    const position=()=>{
+      if(cancelled||!el.current||!anchor.trigger?.isConnected)return
+      const panel=el.current.getBoundingClientRect()
+      if(native)note.style.setProperty('--note-window-height',Math.max(1,Math.min(noteHeight,window.innerHeight-panelHeight-12))+'px')
+      else if(note){
+        note.style.removeProperty('--popover-lift')
+        const toolbar=anchor.trigger.closest('.tools').getBoundingClientRect()
+        const room=window.innerHeight-toolbar.bottom-18
+        const lift=Math.min(Math.max(0,panelHeight-room),Math.max(0,note.getBoundingClientRect().top-10))
+        note.style.setProperty('--popover-lift',-lift+'px')
+      }
+      const toolbar=anchor.trigger.closest('.tools')?.getBoundingClientRect()||anchor.trigger.getBoundingClientRect()
+      const top=toolbar.bottom+8
+      place({left:clamp(toolbar.left+(toolbar.width-panel.width)/2,10,Math.max(10,window.innerWidth-panel.width-10)),
+        top,maxHeight:Math.max(0,window.innerHeight-top-10)})
+    }
+    if(native){
+      note.style.setProperty('--note-window-height',noteHeight+'px')
+      host.popover(panelHeight+12).then(result=>{
+        if(cancelled)return
+        if(!Number.isFinite(result?.height)){close();return}
+        noteHeight=result.height
+        position()
+      }).catch(()=>{if(!cancelled)close()})
+    }else position()
+    window.addEventListener('resize',position)
+    return ()=>{
+      cancelled=true
+      unsubscribe?.()
+      window.removeEventListener('resize',position)
+      note?.style.removeProperty('--note-window-height')
+      note?.style.removeProperty('--popover-lift')
+      if(native)host.popover(0)
+    }
+  },[anchor,close])
   useEffect(()=>{
     const dismiss=e=>{if(!el.current?.contains(e.target)) close()}
     const key=e=>{if(e.key==='Escape') close()}
@@ -232,7 +276,8 @@ function Popup({anchor,close,children}) {
     }
   },[close])
   const height=anchor.type==='font'?162:375
-  const style={left:clamp(anchor.x-146,10,Math.max(10,window.innerWidth-302)),top:clamp(anchor.y+10,10,Math.max(10,window.innerHeight-height))}
+  const style=anchor.type==='font'?(placement||{left:10,top:0,visibility:'hidden'}):
+    {left:clamp(anchor.x-146,10,Math.max(10,window.innerWidth-302)),top:clamp(anchor.y+10,10,Math.max(10,window.innerHeight-height))}
   return createPortal(<div ref={el} className="paper-pop frost" style={style} onPointerDown={e=>e.stopPropagation()}>{children}</div>,document.body)
 }
 export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
@@ -246,7 +291,7 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
   const locked=n.locked
   const toggleLock=()=>patch({locked:!locked})
   const close=useCallback(()=>{show(null);previewPaper(null)},[])
-  const menu=type=>e=>{e.preventDefault();show({x:e.clientX,y:e.clientY,type})}
+  const menu=type=>e=>{e.preventDefault();show({x:e.clientX,y:e.clientY,type,trigger:e.currentTarget})}
   useEffect(()=>{
     if(focus) (sheet.current.querySelector('textarea,.paper-list input')||title.current)?.focus()
   },[focus])
@@ -302,6 +347,16 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
       <Icon name="移除贴纸" icon={Trash} onClick={()=>{patch({stickers:n.stickers.filter(s=>s.id!==active)});select(null)}}/>
       <Icon name="完成" icon={Check} onClick={()=>select(null)}/>
     </div>}
+    {mini&&<div className="note-window-actions" role="group" aria-label="便签窗口操作">
+      <Icon name={n.top?'取消桌面置顶':'在电脑桌面置顶'} icon={PushPin}
+        weight="regular" active={!!n.top} aria-pressed={!!n.top} onClick={()=>action({top:!n.top})}/>
+      <Icon name="收至右侧" icon={SidebarSimple} data-dock="right"
+        onClick={()=>action({hidden:'right',archived:false})}/>
+      <Icon name={n.hidden==='top'?'取消顶部自动隐藏':'收至顶部并自动隐藏'} icon={SidebarSimple}
+        weight="regular" data-dock="top"
+        active={n.hidden==='top'} aria-pressed={n.hidden==='top'}
+        onClick={()=>action({hidden:n.hidden==='top'?null:'top',archived:false})}/>
+    </div>}
     {!selected&&<div className="tools frost">
       <Icon name="样式" icon={Palette} onClick={menu('style')}/>
       <button className="ico note-type" title="字体和字号" aria-label="字体和字号" aria-expanded={popup?.type==='font'}
@@ -344,14 +399,11 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
       </div>}
       {popup.type==='more'&&<div className="menu-list">
         <button onClick={()=>action({locked:!locked})}><LockKey/>{locked?'解除固定':'固定位置'}</button>
-        {host&&<button onClick={()=>action({top:!n.top})}><PushPin/>{n.top?'取消桌面置顶':'在电脑桌面置顶'}</button>}
-        {!n.hidden&&<div className="note-sides">
+        {!n.deleted&&n.hidden!=='left'&&
           <button onClick={()=>action({hidden:'left',archived:false})}><SidebarSimple/>收至左侧</button>
-          <button onClick={()=>action({hidden:'right',archived:false})}><SidebarSimple/>收至右侧</button>
-        </div>}
+        }
         <button onClick={photo}><ImageSquare/>{n.image?'更换照片':'添加照片'}</button>
         {n.image&&<button onClick={()=>action({image:null,imageWidth:null})}><X/>移除照片</button>}
-        <button onClick={menu('font')}><TextT/>字体和字号</button>
         <button className="danger" onClick={()=>action({deleted:true,hidden:null})}><Trash/>移到回收站</button>
       </div>}
     </Popup>}

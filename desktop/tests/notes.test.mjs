@@ -9,12 +9,22 @@ test('首次启动只有一张可移动的空白便签',()=>{
   assert.equal(n.id,state.front)
   assert.deepEqual([n.title,n.text,n.stickers,n.image,n.locked,n.desktop],['','',[],null,false,false])
   assert.equal(n.archived,false)
+  assert.equal(n.top,true)
   assert.equal(isVisible(n),true)
   assert.ok(!('wall' in state.settings))
   for(const key of ['x','y','w','h','angle','wallOnly']) assert.ok(!(key in n))
   assert.deepEqual(state.books,[])
   assert.deepEqual(state.planner,{events:[],tasks:[]})
   assert.equal(normalizeDesktop(state),state)
+})
+
+test('缺少置顶设置的旧便签默认置顶，明确取消置顶后重启保留选择',()=>{
+  const state=initial()
+  const {top,...legacy}=state.notes[0]
+  const restored=prepareStudio({...state,notes:[legacy]})
+  assert.equal(restored.notes[0].top,true)
+  const unpinned={...restored,notes:changeNote(restored.notes,legacy.id,{top:false})}
+  assert.equal(prepareStudio(JSON.parse(JSON.stringify(unpinned))).notes[0].top,false)
 })
 
 test('喜欢的话按原顺序保留换行，忽略空白和无效项',()=>{

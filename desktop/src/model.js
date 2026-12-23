@@ -52,7 +52,7 @@ export function stickerTransform(sticker,mode,x,y,dx,dy,scale) {
 export function newNote(style,props={}) {
   return {
     id:uid(),style,font:null,
-    locked:false,top:false,hidden:null,deleted:false,desktop:false,archived:false,
+    locked:false,top:true,hidden:null,deleted:false,desktop:false,archived:false,
     title:'',text:'',image:null,stickers:[],checks:null,...props
   }
 }
@@ -81,6 +81,7 @@ export function normalizeDesktop(state) {
 }
 
 function migrateNote(note,front) {
+  if (note.top == null) note={...note,top:true}
   // Discard only obsolete canvas coordinates. Desktop bounds and sticker
   // coordinates live in their own fields and still belong to this note.
   if ('archived' in note && !['wallOnly','x','y','w','h','angle'].some(key=>key in note)) return note

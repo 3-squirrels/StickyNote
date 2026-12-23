@@ -72,7 +72,8 @@ async function exercise(BrowserWindow) {
   const area = primary.workArea
   // Keep the isolated app deterministic without touching the real pointer.
   let pointerArea = area
-  screen.getCursorScreenPoint = () => ({ x: pointerArea.x + 100, y: pointerArea.y + 100 })
+  let pointerOverride
+  screen.getCursorScreenPoint = () => pointerOverride || ({ x: pointerArea.x + 100, y: pointerArea.y + 100 })
   const layout = value => js(main, 'stickyHost.layout(' + JSON.stringify(value) + ')')
   const drag = async (win, kind, dx, dy) => {
     await js(win, 'stickyHost.gesture(' + JSON.stringify({ action: kind, x: 350, y: 300 }) + ')')
@@ -114,6 +115,32 @@ async function exercise(BrowserWindow) {
   await layout({ mode: 'panel', id: 'mini-note' })
   await layout({ mode: 'mini', id: 'mini-note' })
   assert.deepEqual(main.getBounds(), resized)
+  // The font panel extends the frame below the paper and shifts upward at
+  // the screen bottom. Repeated measurement must not accumulate its height.
+  const bottomMini = { ...resized, y: area.y + area.height - resized.height }
+  main.setBounds(bottomMini)
+  assert.deepEqual(await js(main, 'stickyHost.popover(170)'), { height: resized.height })
+  assert.deepEqual(main.getBounds(), {
+    ...bottomMini, height: Math.min(area.height, resized.height + 170),
+    y: Math.max(area.y, bottomMini.y - 170)
+  })
+  await js(main, 'stickyHost.popover(180)')
+  assert.equal(main.getBounds().height, Math.min(area.height, resized.height + 180))
+  assert.equal(await js(main, 'stickyHost.popover(-1)'), false)
+  await js(main, 'stickyHost.popover(0)')
+  assert.deepEqual(main.getBounds(), bottomMini)
+  await js(main, 'stickyHost.popover(170)')
+  await drag(main, 'resize', 0, 0)
+  assert.deepEqual(await action(), { type: 'popover-close' })
+  assert.deepEqual(main.getBounds(), bottomMini)
+  await drag(main, 'move', 0, resized.y - bottomMini.y)
+  assert.deepEqual(main.getBounds(), resized)
+  await js(main, 'stickyHost.popover(170)')
+  await layout({ mode: 'panel', id: 'mini-note' })
+  assert.deepEqual(await action(), { type: 'popover-close' })
+  assert.equal(await js(main, 'stickyHost.popover(170)'), false)
+  await layout({ mode: 'mini', id: 'mini-note' })
+  assert.deepEqual(main.getBounds(), resized)
   await drag(main, 'move', area.x + area.width - resized.x - resized.width, 0)
   assert.deepEqual(await action(), { type: 'patch-note', id: 'mini-note', patch: { hidden: 'right' } })
   assert.deepEqual(main.getBounds(), resized)
@@ -142,6 +169,22 @@ async function exercise(BrowserWindow) {
     '独立窗口不应重叠 ' + JSON.stringify({ rect, resized }))
   await drag(win, 'resize', 20, 40)
   assert.deepEqual(win.getSize(), [348, 364])
+  const noteBounds = win.getBounds()
+  await js(win, 'stickyHost.popover(170)')
+  const fontFrame = win.getBounds()
+  await save()
+  assert.deepEqual(win.getBounds(), fontFrame)
+  await js(win, 'stickyHost.popover(0)')
+  assert.deepEqual(win.getBounds(), noteBounds)
+  await js(win, 'stickyHost.popover(170)')
+  await new Promise(resolve => {
+    win.webContents.once('did-finish-load', resolve)
+    win.webContents.reload()
+  })
+  assert.deepEqual(win.getBounds(), noteBounds)
+  assert.deepEqual(await js(win, 'stickyHost.popover(170)'), { height: noteBounds.height })
+  await js(win, 'stickyHost.popover(0)')
+  assert.deepEqual(win.getBounds(), noteBounds)
   await assert.rejects(js(win, 'stickyHost.layout({mode:"panel"})'))
   await js(win, 'stickyHost.send({type:"navigate",panel:"search"})')
   assert.deepEqual(await action(), { type: 'navigate', panel: 'search' })
@@ -203,6 +246,7 @@ async function exercise(BrowserWindow) {
   state.notes.push({ ...note, id: 'second', style: 'paw', font: 'xiaolai' })
   await save()
   const bar = await nextWindow('bookmarks')
+  assert.equal(await js(bar, 'stickyHost.popover(170)'), false)
   assert.equal(await js(bar, 'stickyHost.id'), 'right')
   const tabs = await js(bar, 'stickyHost.load()')
   assert.deepEqual(tabs.notes.map(n => [n.style, n.font]), [['tape', 'maoken'], ['paw', 'xiaolai']])
@@ -213,6 +257,7 @@ async function exercise(BrowserWindow) {
   assert.equal(bar.getBounds().x + bar.getSize()[0], area.x + area.width)
   await js(bar, 'stickyHost.bookmark({open:"second"})')
   assert.deepEqual(await action(), { type: 'restore-note', id: 'second' })
+  await js(bar, 'stickyHost.bookmark({expand:false})')
   state.notes.pop()
   await save()
   await checkBookmark(bar, primary, 48)
@@ -240,6 +285,75 @@ async function exercise(BrowserWindow) {
   }
   pointerArea = area
   BrowserWindow.prototype.setShape = setShape
+
+  // A dragged side rail keeps its height through peek, data refresh and recreation.
+  note.hidden = 'right'
+  await save()
+  const movableBar = await nextWindow('bookmarks')
+  const railStart = movableBar.getBounds()
+  await js(movableBar, 'stickyHost.bookmark({move:{action:"start",x:100,y:200}})')
+  await js(movableBar, 'stickyHost.bookmark({move:{action:"end",x:100,y:280}})')
+  assert.equal(movableBar.getBounds().y, Math.min(railStart.y + 80, area.y + area.height - railStart.height))
+  const railY = movableBar.getBounds().y
+  await js(movableBar, 'stickyHost.bookmark({expand:true})')
+  assert.equal(movableBar.getBounds().y, railY)
+  note.text = '拖动后的便签'
+  await save()
+  assert.equal(movableBar.getBounds().y, railY)
+  await js(movableBar, 'stickyHost.bookmark({move:{action:"start",x:100,y:200}})')
+  await js(movableBar, 'stickyHost.bookmark({move:{action:"change",x:100,y:80}})')
+  await js(movableBar, 'stickyHost.bookmark({move:{action:"cancel",x:100,y:80}})')
+  assert.equal(movableBar.getBounds().y, railY)
+  note.hidden = null
+  await save()
+  note.hidden = 'right'
+  await save()
+  const movedAgain = await nextWindow('bookmarks')
+  assert.equal(movedAgain.getBounds().y, railY)
+
+  // Top docking has no bookmark window; hover reveals and leaving retracts it.
+  note.hidden = 'top'
+  note.top = false
+  note.locked = false
+  await save()
+  const topNote = await nextWindow('note')
+  assert.equal(all().length, 2)
+  let topRect = topNote.getBounds()
+  assert.equal(topRect.y, area.y)
+  assert.equal(topNote.isVisible(), false)
+  assert.equal(topNote.isAlwaysOnTop(), false)
+  await drag(topNote, 'resize', 24, 16)
+  const resizedTop = topNote.getBounds()
+  assert.equal(resizedTop.width, topRect.width + 24)
+  assert.equal(resizedTop.height, topRect.height + 16)
+  await js(topNote, 'stickyHost.gesture({action:"move",x:350,y:300})')
+  await js(topNote, 'stickyHost.gesture({action:"change",x:390,y:340})')
+  await js(topNote, 'stickyHost.gesture({action:"cancel",x:390,y:340})')
+  assert.deepEqual(topNote.getBounds(), resizedTop)
+  topRect = resizedTop
+  await new Promise(resolve => setTimeout(resolve, 120))
+  pointerOverride = { x: topRect.x + 100, y: primary.bounds.y }
+  await waitFor(() => topNote.isAlwaysOnTop())
+  pointerOverride = { x: topRect.x + 100, y: topRect.y + 100 }
+  await new Promise(resolve => setTimeout(resolve, 400))
+  assert.equal(topNote.isAlwaysOnTop(), true)
+  pointerOverride = { x: topRect.x + 100, y: topRect.y + topRect.height + 20 }
+  await waitFor(() => !topNote.isAlwaysOnTop())
+  assert.equal(topNote.isVisible(), false)
+  await drag(topNote, 'move', area.x + 100 - topRect.x, 80)
+  const undock = await action()
+  assert.deepEqual(undock, { type: 'patch-note', id: note.id, patch: { hidden: null, archived: false } })
+  Object.assign(note, undock.patch)
+  await save()
+  assert.equal(all().length, 1)
+  note.hidden = 'top'
+  await save()
+  const topAgain = await nextWindow('note')
+  assert.deepEqual(topAgain.getBounds(), resizedTop)
+  note.hidden = null
+  await save()
+  assert.equal(all().length, 1)
+  pointerOverride = null
 
   assert.equal(await js(main, 'stickyHost.remind([{id:3}])'), true)
   const cat = await nextWindow('reminder')

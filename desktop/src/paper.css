@@ -104,6 +104,15 @@
 .tools .ico,.sticker-edit .ico{width:34px;height:31px}
 .sheet .tools .ico.note-type{width:44px;gap:2px;font:600 12px/1 var(--ui);font-variant-numeric:tabular-nums}
 .mini-window .sheet.compact .tools .ico:not(.note-type){width:26px}
+.note-window-actions{position:absolute;left:7px;bottom:3px;z-index:4;display:flex;gap:2px;cursor:default;color:rgba(61,50,24,.72);-webkit-app-region:no-drag}
+.note-window-actions .ico{width:25px;height:24px;border-radius:7px;color:inherit}
+.note-window-actions .ico svg{width:16px;height:16px}
+.note-window-actions [data-dock="right"] svg{transform:scaleX(-1)}
+.note-window-actions [data-dock="top"] svg{transform:rotate(90deg)}
+.note-window-actions .ico.on{background:var(--line-soft);color:inherit}
+.note-window-actions .ico:hover{background:var(--line-soft);color:var(--ink)}
+.note-window-actions .ico:focus-visible{outline:1px solid currentColor;outline-offset:1px}
+.mini-window .sheet:is(.ticket,.paw) .note-window-actions{bottom:8px}
 .note-typography>div{display:flex;align-items:center;gap:7px;margin-top:9px}
 .note-font-trigger{flex:1;display:flex;align-items:center;justify-content:space-between;gap:5px;height:34px;padding:0 10px;border-radius:10px;border:1px solid #493a2c21;background:var(--paper-white);font-size:13px}
 .note-font-trigger svg{color:var(--muted)}
@@ -119,7 +128,6 @@
 .note-typography .ico:enabled:hover{background:var(--accent)}
 .note-typography .ico svg{width:15px;height:15px}
 .note-typography output{width:46px;font:600 13px/1.5 var(--ui);font-variant-numeric:tabular-nums;text-align:center}
-.note-sides button:last-child svg{transform:scaleX(-1)}
 .sheet:has(.writing.untitled) .paper-heading:focus-within{opacity:1}
 .paper-pop{position:fixed;z-index:3000;width:min(292px,calc(100% - 20px));padding:14px 16px;border-radius:19px;max-height:calc(100% - 20px);overflow:auto}
 .pop-title,.actions{display:flex;align-items:center;gap:8px;justify-content:space-between}

@@ -6,7 +6,7 @@ import {preview} from './model'
 const locations={all:'全部',desktop:'桌面',side:'侧边',archived:'已收起'}
 const empty={
   all:'还没有便签',desktop:'桌面上没有便签',archived:'还没有收起的便签',
-  side:'将便签拖到屏幕左侧或右侧即可收纳',trash:'回收站是空的'
+  side:'将便签拖到屏幕左侧、右侧或顶部即可收纳',trash:'回收站是空的'
 }
 const group=n=>n.hidden?'side':n.archived?'archived':'desktop'
 
@@ -45,7 +45,7 @@ export default function NoteList({panel,notes,settings,patch,show,close}) {
     <div className="results">
       {!matches.length&&<p>{term?'没有找到相关便签':empty[trash?'trash':filter]}</p>}
       {matches.map(n=>{
-        const label=n.hidden==='left'?'左侧':n.hidden==='right'?'右侧':locations[group(n)]
+        const label={left:'左侧',right:'右侧',top:'顶部'}[n.hidden]||locations[group(n)]
         const title=preview(n)
         const body=n.text.trim().slice(n.title.trim()?0:title.length).trim()
         const away=group(n)!=='desktop'

@@ -8,7 +8,7 @@ const Planner=React.lazy(()=>import('./Planner'))
 import {pollReminders} from './plannerModel'
 const Notebook=React.lazy(()=>import('./Notebook'))
 import './app.css'
-import {Mini,BrowserDesk,PanelBar} from './Mini'
+import {Mini,BrowserDesk,BrowserTopDock,PanelBar} from './Mini'
 import Bookmarks from './Bookmarks'
 import Settings from './Settings'
 import UpdateDialog from './UpdateDialog'
@@ -150,8 +150,11 @@ function App({data}) {
       onDoubleClick={!host&&!front?()=>create():undefined}>
       {host ? front&&<Mini {...controls} note={front}/> :
         <BrowserDesk {...controls} notes={visible} level={level} bring={bring}/>}
+      {!host&&<BrowserTopDock {...controls} notes={notes.filter(n=>!n.deleted&&!n.archived&&n.hidden==='top')}/>}
     </div>
     {!host&&mode==='mini'&&['left','right'].map(edge=><Bookmarks key={edge} side={edge}
+      position={state.bookmarkPositions?.[edge]}
+      onPosition={position=>setState(s=>({...s,bookmarkPositions:{...s.bookmarkPositions,[edge]:position}}))}
       notes={notes.filter(n=>!n.deleted&&n.hidden===edge)} onOpen={note=>restoreBookmark(note.id)}/>)}
     <div className="mini-panel frost" hidden={!tab||!!panel}>
       <PanelBar go={go} tab={tab} back={()=>go(0)}/>
@@ -197,6 +200,7 @@ function Child({data}) {
   }
   if(host.role==='reminder')return <CatReminder items={due} animate={settings.animate} character={settings.character} onClose={close} onOpen={({id,kind})=>host.send({type:'focus-item',id,kind}).then(close)}/>
   if(host.role==='bookmarks')return <Bookmarks notes={notes} side={host.id}
+    onMove={move=>host.bookmark({move})}
     onExpand={expand=>host.bookmark({expand})} onOpen={n=>host.bookmark({open:n.id})}/>
   const navigate=options=>host.send({type:'navigate',...options})
   return <Mini note={note} patch={patch} settings={settings} focus={note.id}
