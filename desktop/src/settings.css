@@ -93,11 +93,12 @@
 .pref-current{gap:5px;font-weight:400;font-size:13px;color:var(--muted);min-width:0}
 button.pref-line:hover .pref-current,.pref-current svg{color:var(--button)}
 .pref-line output{color:var(--muted);min-width:40px;text-align:right;font:500 13px/1 'Segoe UI',var(--ui);font-variant-numeric:tabular-nums}
-.pref-line input[type=range]{appearance:none;background:none;padding:0;margin:0 0 0 3px;min-width:44px;flex:0 1 37%;height:28px;cursor:pointer}
-.pref-line input[type=range]::-webkit-slider-runnable-track{background:linear-gradient(to right,var(--button) var(--fill),#eae6e3 var(--fill));border-radius:12px;height:3px}
-.pref-line input[type=range]::-webkit-slider-thumb{appearance:none;width:11px;height:11px;background:var(--button);border:none;border-radius:50%;margin-top:-4px;transition:transform .15s}
-.pref-line input[type=range]:active::-webkit-slider-thumb{transform:scale(1.15)}
-.pref-line input[type=range]:focus-visible,.pref-dialog button:focus-visible{outline-color:var(--button)}
+.pref-line input[type=range]{margin:0 0 0 3px;min-width:44px;flex:0 1 37%}
+:is(.pref-line,.note-typography) input[type=range]{appearance:none;background:none;padding:0;height:28px;cursor:pointer}
+:is(.pref-line,.note-typography) input[type=range]::-webkit-slider-runnable-track{background:linear-gradient(to right,var(--button) var(--fill),#eae6e3 var(--fill));border-radius:12px;height:3px}
+:is(.pref-line,.note-typography) input[type=range]::-webkit-slider-thumb{appearance:none;width:11px;height:11px;background:var(--button);border:none;border-radius:50%;margin-top:-4px;transition:transform .15s}
+:is(.pref-line,.note-typography) input[type=range]:active::-webkit-slider-thumb{transform:scale(1.15)}
+:is(.pref-line,.note-typography) input[type=range]:focus-visible,.pref-dialog button:focus-visible{outline-color:var(--button)}
 .app .pref-dialog .pref-switch{flex:none}
 .app .pref-dialog .pref-cat{flex:none}
 .pref-character{display:flex;align-items:center;gap:10px;flex:1;height:100%}
@@ -106,11 +107,11 @@ button.pref-line:hover .pref-current,.pref-current svg{color:var(--button)}
 .pref-cat{width:26px;height:26px;margin:0 -4px}
 .pref-motion{font-size:12px;color:var(--muted);margin-right:-4px}
 .character-options{display:flex;gap:9px;padding:6px}
-.character-options button{position:relative;flex:1;font-size:13px;padding:7px 0 10px;border-radius:14px;background:var(--blush)}
+.character-options button{position:relative;flex:1;min-width:0;font-size:13px;padding:10px 0;border-radius:14px;background:var(--blush)}
 .character-options button:hover{background:#ffefd7}
 .character-options button[aria-pressed=true]{background:#fff6b5;box-shadow:inset 0 0 0 1px #e7d57a}
-.character-options button>svg{position:absolute;right:10px;top:10px}
-.character-options span{display:block;width:66px;height:66px;margin:0 auto 5px}
+.character-options button>svg{position:absolute;right:6px;top:6px}
+.character-options span{display:block;width:min(66px,69%);aspect-ratio:1;margin:0 auto 5px}
 .try-cat{gap:4px;padding:4px 9px;border-radius:20px;font-size:12px;color:var(--ink);background:#fff399;margin-right:6px}
 .try-cat:hover{background:var(--accent)}
 .pref-switch{width:36px;height:21px;border-radius:15px;padding:2px;background:#dbd6d3;transition:background .22s}
@@ -133,9 +134,10 @@ button.pref-line:hover .pref-current,.pref-current svg{color:var(--button)}
 .type-menu-head{height:36px;justify-content:space-between;font-weight:600}
 .type-menu-head button{color:var(--button);font-size:12px;font-weight:400}
 .type-choices{max-height:188px;overflow:auto;scrollbar-width:thin;scrollbar-color:#ab978955 transparent}
-.type-choices button{height:35px;border-radius:10px;padding-right:32px;position:relative}
+.type-choices button{height:var(--row-height,35px);border-radius:10px;padding-right:32px;position:relative}
 .type-choices button:hover{background:var(--blush)}
-.type-choices button[aria-pressed=true]{background:#fff6aa;color:var(--ink)}
+.type-choices button:is([aria-pressed=true],[aria-selected=true]){background:#fff6aa;color:var(--ink)}
+.type-choices button[data-active=true][aria-selected=false]{box-shadow:inset 0 0 0 1.5px #a39584}
 .type-choices button span+span{margin-left:auto;font-size:18px}
 .type-choices button svg{position:absolute;right:9px}
 .phrase-menu .type-menu-head{height:30px;font-size:14px}

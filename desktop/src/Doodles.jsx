@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ArrowRight, BellRinging, X } from '@phosphor-icons/react'
 import { BeanAvatar, BeanKitten, BeanPaw, BeanSticker } from './BeanKitten'
+import { JellyAvatar, JellyKitten, JellyPaws, JellySticker } from './JellyKitten'
 import './doodles.css'
 
 const ink = '#372923'
@@ -108,6 +109,9 @@ const drawings = {
   cat: <CatHead cut />,
   bean: <BeanSticker />,
   'bean-wave': <BeanSticker waving />,
+  'jelly-nap': <JellySticker pose="nap" />,
+  'jelly-sit': <JellySticker pose="sit" />,
+  'jelly-ruff': <JellySticker pose="ruff" />,
   sun: <>
     <Cutout d="M54 8L63 24L78 10L79 30L99 27L89 45L105 54L88 62L101 80L81 79L82 99L64 87L56 104L46 87L29 99L28 80L10 81L23 63L7 56L24 45L11 29L31 31L30 12L45 24Z" color="#ff9850" />
     <path d="M54 23C98 22 99 87 54 88C14 89 11 25 54 23Z" fill={yellow} stroke="none" />
@@ -166,6 +170,7 @@ const drawings = {
 }
 
 export const stickers = [
+  ['jelly-nap', '果冻 · 趴趴睡', true], ['jelly-sit', '果冻 · 靠墙坐', true], ['jelly-ruff', '果冻 · 花边围脖', true],
   ['bean', '小豆泥 · 爱心大头', true], ['bean-wave', '小豆泥 · 歪头举爪', true], ['cat', '小橘猫', true],
   ['smile', '笑眯眯'], ['cool', '耍酷'], ['heart', '爱心'], ['star', '小星星'],
   ['flower', '雏菊'], ['sun', '晴天'], ['spark', '闪闪发亮'],
@@ -181,8 +186,15 @@ export function Sticker({ type }) {
   </svg>
 }
 
+const reminderArt = {
+  orange: { Avatar: () => <Sticker type="cat"/>, Cat: Kitten, Feet: Paws },
+  bean: { Avatar: BeanAvatar, Cat: BeanKitten, Feet: BeanPaw },
+  jelly: { Avatar: JellyAvatar, Cat: JellyKitten, Feet: JellyPaws },
+}
+
 export function ReminderAvatar({ character }) {
-  return character === 'bean' ? <BeanAvatar/> : <Sticker type="cat"/>
+  const { Avatar } = reminderArt[character] || reminderArt.orange
+  return <Avatar/>
 }
 
 function Paws() {
@@ -248,9 +260,9 @@ function ReminderBatch({ items, onOpen, onClose, character = 'orange', animate =
 
   const single = items.length === 1
   const first = items[0]
-  const bean = character === 'bean'
+  const { Cat, Feet } = reminderArt[character] || reminderArt.orange
   return <aside className={`doodle-reminder${animate ? ' doodle-play' : ''}`} data-character={character} aria-live="polite">
-    {bean ? <BeanKitten/> : <Kitten/>}
+    <Cat/>
     <div className="doodle-panel" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)} onBlur={event => setFocused(event.currentTarget.contains(event.relatedTarget))}>
       <div className="doodle-caption">
@@ -276,6 +288,6 @@ function ReminderBatch({ items, onOpen, onClose, character = 'orange', animate =
         </button>)}
       </div>}
     </div>
-    {bean ? <BeanPaw/> : <Paws/>}
+    <Feet/>
   </aside>
 }

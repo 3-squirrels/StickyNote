@@ -3,6 +3,7 @@ import {ArrowCounterClockwise,ArrowsClockwise,CaretLeft,CaretRight,Check,CloudAr
   DotsThree,DropHalfBottom,Pause,Play,Plus,PushPin,Quotes,TextAa,TextT,Trash,X} from '@phosphor-icons/react'
 import {CatReminder,ReminderAvatar,Sticker} from './Doodles'
 import {Decoration,host,Icon} from './Paper'
+import {FontSample} from './FontPicker'
 import {cleanPhrases,defaults,face,fonts,papers,reminderCharacters} from './model'
 import {DEFAULT_EVENT_MINUTES} from './plannerModel'
 import './settings.css'
@@ -216,9 +217,7 @@ function FontList({value,change,reset}) {
     <div className="type-choices">
       {Object.entries(fonts).map(([key,name])=><button key={key} ref={value===key?selected:null}
         aria-pressed={value===key} onClick={()=>change(key)}>
-        <span>{name}</span>
-        <span aria-hidden style={{fontFamily:face(key)}}>风和日暖</span>
-        {value===key&&<Check size={15} weight="bold"/>}
+        <FontSample name={name} font={key} selected={value===key}/>
       </button>)}
     </div>
   </div>

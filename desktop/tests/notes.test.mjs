@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {changeNote, cleanPhrases, initial, isVisible, legacyNotes, newNote, normalizeDesktop, papers, placeSticker, prepareStudio, sticker, toggleList} from '../src/model.js'
+import {changeNote, cleanPhrases, initial, isVisible, legacyNotes, newNote, normalizeDesktop, papers, placeSticker, prepareStudio, sticker, stickerPosition, stickerTransform, toggleList} from '../src/model.js'
 
 test('首次启动只有一张可移动的空白便签',()=>{
   const state=prepareStudio(null)
@@ -47,6 +47,24 @@ test('提醒角色默认用橘子糖，兼容旧设置，保留已选的小豆�
   }
   const chosen={...settings,character:'bean',animate:false}
   assert.deepEqual(prepareStudio({...state,settings:chosen}).settings,chosen)
+})
+
+test('重开后记住果冻，切换提醒角色不影响三款果冻贴纸',()=>{
+  const state=initial()
+  const stickers=[]
+  for(const type of ['jelly-nap','jelly-sit','jelly-ruff']) {
+    stickers.push(placeSticker(type,stickers))
+  }
+  assert.equal(new Set(stickers.map(s=>s.id)).size,3)
+  stickers[1]={...stickers[1],x:24,y:71,size:96,angle:-12}
+  const notes=changeNote(state.notes,state.front,{stickers,hidden:'right'})
+  for(const character of ['jelly','bean','orange']) {
+    const settings={...state.settings,character,animate:false}
+    const loaded=prepareStudio(JSON.parse(JSON.stringify({...state,notes,settings})))
+    assert.deepEqual(loaded.settings,settings)
+    const restored=normalizeDesktop({...loaded,notes:changeNote(loaded.notes,state.front,{hidden:null})})
+    assert.deepEqual(restored.notes[0].stickers,stickers)
+  }
 })
 
 test('只移除旧版未编辑的样例，保留编辑内容、隐藏状态、回收站与设置',()=>{
@@ -147,6 +165,35 @@ test('两款小豆泥贴纸分开放置，收起、重启和取回后保留调�
   const restored=normalizeDesktop({...saved,notes:changeNote(saved.notes,note.id,{hidden:null})})
   assert.deepEqual(restored.notes[0].stickers,stickers)
   assert.equal(restored.settings.character,'orange')
+})
+
+test('大贴纸拖到纸边仍能操作，小贴纸保留原来的移动范围',()=>{
+  assert.equal(stickerPosition(50,10,200,116),55)
+  assert.equal(stickerPosition(50,300,200,116),75)
+  assert.equal(stickerPosition(50,-300,200,116),25)
+  assert.equal(stickerPosition(50,-300,200,22),4)
+})
+
+test('贴纸沿对角线缩放，兼容小窗比例，越过中心不会反弹',()=>{
+  const item=sticker('jelly-ruff',50,40,80,0)
+  for(const scale of [1,0.68]){
+    const resize=(dx,dy)=>stickerTransform(item,'size',40*scale,40*scale,dx*scale,dy*scale,scale)
+    assert.deepEqual(resize(12,12),{size:104})
+    assert.deepEqual(resize(10,-10),{size:80})
+    assert.deepEqual(resize(-90,-90),{size:32})
+    assert.deepEqual(resize(90,90),{size:175})
+  }
+  assert.deepEqual(stickerTransform(item,'size',0,40,0,10,1),{size:94})
+})
+
+test('贴纸绕中心向两边旋转，经过半圈时保持方向，指针位于中心时忽略角度',()=>{
+  const item=sticker('heart',30,40,76,10)
+  const turn=(dx,dy)=>stickerTransform(item,'angle',30,-30,dx,dy,0.68)
+  assert.deepEqual(turn(0,60),{angle:100})
+  assert.deepEqual(turn(-60,0),{angle:-80})
+  assert.deepEqual(turn(-60,60),{angle:-170})
+  assert.deepEqual(turn(-30,30),{})
+  assert.deepEqual(turn(0,0),{angle:10})
 })
 
 test('七种纸面均能编辑、收起、恢复，保留贴纸和固定状态',()=>{

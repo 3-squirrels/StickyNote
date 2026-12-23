@@ -10,7 +10,7 @@ export const fonts = {
   zhimangxing:'志莽行书', chill:'寒蝉书体春风', system:'系统字体'
 }
 export const face = id => id === 'system' ? 'var(--ui)' : id + ', "KaiTi", var(--ui)'
-export const reminderCharacters = {orange:'橘子糖',bean:'小豆泥'}
+export const reminderCharacters = {orange:'橘子糖',bean:'小豆泥',jelly:'果冻'}
 export const defaults = {paper:'butter',font:'maoken',size:26,opacity:95,animate:true,character:'orange'}
 export function cleanPhrases(lines) {
   return Array.isArray(lines) ? lines.filter(line=>typeof line==='string' && line.trim()) : []
@@ -26,6 +26,29 @@ export function placeSticker(type,placed) {
   return sticker(type,x,y,76,type==='bean-wave'?-4:10)
 }
 export const clamp = (n,min,max) => Math.min(Math.max(min,n),max)
+export const stickerMin=32, stickerMax=175
+export const stickerSize = size => clamp(Math.round(size),stickerMin,stickerMax)
+export const stickerAngle = angle => ((Math.round(angle)%360+540)%360)-180
+
+// Allow a little overhang while keeping large stickers within easy reach.
+export function stickerPosition(percent,delta,length,width) {
+  const inset=clamp((width/2-8)*100/length,4,50)
+  return clamp(percent+delta*100/length,inset,100-inset)
+}
+
+// x,y point from the sticker centre to the initial press, in display pixels.
+export function stickerTransform(sticker,mode,x,y,dx,dy,scale) {
+  const radius=Math.hypot(x,y)
+  if(radius<1)return {}
+  if(mode==='size'){
+    // Project onto the diagonal so dragging across the centre stops at the minimum.
+    const distance=(x*dx+y*dy)/radius
+    return {size:stickerSize(sticker.size+Math.SQRT2*distance/scale)}
+  }
+  if(Math.hypot(x+dx,y+dy)<3)return {}
+  const turn=Math.atan2(x*dy-y*dx,x*(x+dx)+y*(y+dy))
+  return {angle:stickerAngle(sticker.angle+turn*180/Math.PI)}
+}
 export function newNote(style,props={}) {
   return {
     id:uid(),style,font:null,

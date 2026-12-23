@@ -94,18 +94,27 @@
 .photo:hover .photo-size,.photo:focus-within .photo-size,.photo.sizing .photo-size,.photo.sizing output,.photo-size:focus-visible+output{opacity:1}
 .photo-size:hover{background:var(--accent)}
 @media(hover:none){.photo-size{opacity:1}}
-.decal{position:absolute;aspect-ratio:1;padding:0;cursor:grab}
-.decal.editing{outline:2px dashed #41362ba6;border-radius:12px;z-index:3}
+.decal{position:absolute;aspect-ratio:1;padding:0;cursor:grab;touch-action:none}
+.decal.editing{outline:1.5px dashed #54433295;outline-offset:2px;border-radius:9px;z-index:3}
+.decal-handle{position:absolute;z-index:5;transform:translate(-50%,-50%);display:grid;place-items:center;width:22px;height:22px;border-radius:50%;color:var(--ink);background:var(--paper-white);box-shadow:0 0 0 1px #48342020,0 2px 5px #48342026;touch-action:none;cursor:grab}
+.decal-handle svg{pointer-events:none}
+.decal-handle:is(:hover,:active,:focus-visible){background:var(--accent)}
+.decal:active,.decal-angle:active{cursor:grabbing}
 .tools,.sticker-edit {position:absolute;z-index:4;display:flex;bottom:8px;left:50%;transform:translateX(-50%);border-radius:13px;padding:3px;cursor:default;white-space:nowrap;-webkit-app-region:no-drag}
 .tools .ico,.sticker-edit .ico{width:34px;height:31px}
 .sheet .tools .ico.note-type{width:44px;gap:2px;font:600 12px/1 var(--ui);font-variant-numeric:tabular-nums}
 .mini-window .sheet.compact .tools .ico:not(.note-type){width:26px}
 .note-typography>div{display:flex;align-items:center;gap:7px;margin-top:9px}
-.paper-pop .note-typography select{min-width:0;padding:6px 8px;font-size:13px}
-.note-typography button:not(.ico){font-size:12px;color:var(--ink);padding:6px 4px;white-space:nowrap}
-.note-typography button:not(.ico):hover:enabled{text-decoration:underline}
+.note-font-trigger{flex:1;display:flex;align-items:center;justify-content:space-between;gap:5px;height:34px;padding:0 10px;border-radius:10px;border:1px solid #493a2c21;background:var(--paper-white);font-size:13px}
+.note-font-trigger svg{color:var(--muted)}
+.note-font-trigger:hover,.note-font-trigger[aria-expanded=true]{border-color:#bcae9f;background:#fffdf6}
+.note-font-trigger[aria-expanded=true] svg{transform:rotate(180deg)}
+.note-font-menu{position:fixed;z-index:3100;overscroll-behavior:contain;scroll-snap-type:y mandatory;background:var(--paper-white);border:solid var(--paper-white);border-radius:16px;box-shadow:0 0 0 1px #55321610,0 8px 25px #492e141c,0 2px 5px #43290d12}
+.note-font-menu button{scroll-snap-align:start}
+.note-typography button:not(.ico,.note-font-trigger){font-size:12px;color:var(--ink);padding:6px 4px;white-space:nowrap}
+.note-typography button:not(.ico,.note-font-trigger):hover:enabled{text-decoration:underline}
 .note-typography button:disabled{opacity:.42}
-.note-typography input{accent-color:#24211c;min-width:0;flex:1;margin:0;cursor:pointer}
+.note-typography input{min-width:0;flex:1;margin:0}
 .note-typography .ico{width:27px;height:27px;border-radius:9px;background:#f4eee8}
 .note-typography .ico:enabled:hover{background:var(--accent)}
 .note-typography .ico svg{width:15px;height:15px}
@@ -116,8 +125,8 @@
 .pop-title,.actions{display:flex;align-items:center;gap:8px;justify-content:space-between}
 .actions{justify-content:flex-end;margin-top:16px}
 .choose-sticker{display:flex;flex-wrap:wrap;padding-top:6px;row-gap:3px}
-.choose-sticker button{width:20%;height:min(51px,15vh);padding:3px}
-.choose-sticker button.character{width:calc(100% / 3);height:min(70px,21vh);padding:3px 4px 6px}
+.choose-sticker button{width:20%;height:min(51px,12.5vh);padding:2px}
+.choose-sticker button.character{width:calc(100% / 3);height:min(68px,16.5vh);padding:1px 4px 3px}
 .choose-sticker button:hover{transform:scale(1.16)}
 .choose-paper{display:flex;flex-wrap:wrap;gap:14px 5px;padding-top:20px}
 .choose-paper>div{width:60px;text-align:center;font-size:14px}

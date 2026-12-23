@@ -179,7 +179,22 @@
 .doodle-reminder[data-character="bean"] .doodle-open { background: #4a352e; }
 .doodle-reminder[data-character="bean"] .doodle-open:hover { background: #634739; }
 
+.doodle-reminder[data-character="jelly"] .doodle-panel {
+  background: linear-gradient(150deg, #fffefa, #faf1e4);
+  box-shadow: 0 5px 14px #49322522, inset 0 -1px 2px #e1d2bc;
+}
+.doodle-reminder[data-character="jelly"] .doodle-open { background: #42312d; }
+.doodle-reminder[data-character="jelly"] .doodle-open:hover { background: #674d42; }
+
 @media (prefers-reduced-motion: no-preference) {
+  .doodle-play .jelly-hop {
+    transform-origin: 90px 138px;
+    animation: jelly-hop 1.9s ease-in-out;
+  }
+  .doodle-play .jelly-tail {
+    transform-origin: 152px 138px;
+    animation: jelly-swish .85s ease-in-out 3;
+  }
   .doodle-play .bean-hop {
     transform-origin: 100px 138px;
     animation: bean-hop 1.8s ease-in-out;
@@ -221,6 +236,18 @@
     animation: doodle-glint 1.9s ease-in-out;
   }
 }
+
+@keyframes jelly-hop {
+  0% { transform: translateY(131px); }
+  18% { transform: translateY(54px) rotate(-4deg); }
+  27% { transform: translateY(64px); }
+  45% { transform: translateY(-6px) rotate(2deg); }
+  60% { transform: translateY(12px) rotate(-2deg); }
+  74% { transform: translateY(-4px); }
+  88% { transform: translateY(2px); }
+  100% { transform: none; }
+}
+@keyframes jelly-swish { 50% { transform: rotate(-17deg); } }
 
 @keyframes bean-hop {
   0% { transform: translateY(128px) rotate(7deg); }

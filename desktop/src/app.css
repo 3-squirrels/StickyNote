@@ -30,7 +30,6 @@ body,#root{width:100vw;height:100dvh;overflow:hidden}
 .overlay{position:fixed;inset:0;z-index:200;display:grid;place-items:center}
 .dialog{width:min(372px,94vw);max-height:min(518px,94dvh);border-radius:21px;overflow:auto;padding:14px 16px;box-shadow:0 3px 12px #3927191c}
 h2{font-size:21px;margin:0}
-.paper-pop select{border:1px solid #493a2c21;border-radius:11px;padding:8px 12px;width:100%;background:#ffffffad;outline-color:var(--button)}
 .menu-list button{gap:12px;padding:9px 8px;width:100%;border-radius:8px;text-align:left}
 .menu-list svg{width:18px;height:18px}
 .danger{color:#bc493f}
