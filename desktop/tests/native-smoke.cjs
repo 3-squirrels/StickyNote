@@ -1,0 +1,166 @@
+// Run explicitly with node tests/native-smoke.cjs on a Windows machine with Electron installed.
+// This fixture does not load the real UI, register shortcuts or touch the user's notes.
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { spawnSync } = require('node:child_process')
+
+function isolatedRun() {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'StickyNote 测试-'))
+  try {
+    const fixture = path.join(temp, 'fixture.cjs')
+    fs.copyFileSync(__filename, fixture)
+    fs.cpSync(path.resolve(__dirname, '../electron'), path.join(temp, 'electron'), { recursive: true })
+    fs.mkdirSync(path.join(temp, 'dist'))
+    fs.writeFileSync(path.join(temp, 'dist', 'index.html'), '<!doctype html><div>Test</div>')
+    const profile = path.join(temp, 'profile')
+    const env = { ...process.env, STICKY_USER_DATA: profile, STICKY_TEST: '1' }
+    delete env.ELECTRON_RUN_AS_NODE
+    delete env.VITE_DEV_SERVER_URL
+    const run = spawnSync(require('electron'), [fixture], {
+      env, cwd: temp, windowsHide: true, encoding: 'utf8', timeout: 30000
+    })
+    if (run.error) throw run.error
+    assert.equal(run.status, 0, run.stderr)
+    const saved = JSON.parse(fs.readFileSync(path.join(profile, 'studio.json'), 'utf8'))
+    assert.equal(saved.notes[0].desktop, false)
+    assert.equal(saved.notes[0].text, '退出时保存')
+    assert.equal(Object.hasOwn(saved, 'acks'), false)
+    console.log('Electron 桌面便签、回墙、提醒跳转及持久化测试通过')
+  } finally {
+    try { fs.rmSync(temp, { force: true, recursive: true, maxRetries: 5 }) }
+    catch (error) { console.warn('临时目录暂被占用', error.path) }
+  }
+}
+
+async function waitFor(fn) {
+  for (let i = 0; i < 120; i++) {
+    const value = await fn()
+    if (value) return value
+    await new Promise(resolve => setTimeout(resolve, 60))
+  }
+  throw Error('等待超时 ' + fn)
+}
+
+async function exercise(BrowserWindow) {
+  const all = () => BrowserWindow.getAllWindows()
+  const js = (win, expression) => win.webContents.executeJavaScript(expression)
+  const seen = new Set()
+  async function nextWindow(role) {
+    const win = await waitFor(() => all().find(w => !seen.has(w)))
+    seen.add(win)
+    await waitFor(() => !win.webContents.isLoading())
+    assert.equal(win.isVisible(), false)
+    assert.equal(await js(win, 'stickyHost.role'), role)
+    return win
+  }
+  const main = await nextWindow('main')
+  assert.equal(await js(main, 'stickyHost.load()'), null)
+  assert.equal(await js(main, 'stickyHost.importLegacy()'), null)
+  await js(main, 'window.actions = []; stickyHost.subscribe(e=>actions.push(e)); true')
+  const action = async () => {
+    await waitFor(() => js(main, 'actions.length'))
+    return js(main, 'actions.shift()')
+  }
+  const area = require('electron').screen.getPrimaryDisplay().workArea
+  const layout = value => js(main, 'stickyHost.layout(' + JSON.stringify(value) + ')')
+  const mini = main.getBounds()
+  assert.deepEqual(mini, { x: area.x + area.width - 356, y: area.y + 28, width: 328, height: 324 })
+  assert.equal(main.isResizable(), false)
+  assert.equal(await layout({ mode: 'mini', id: 'mini-note', locked: true, top: true }), true)
+  assert.equal(main.isMovable(), false)
+  assert.equal(main.isAlwaysOnTop(), true)
+  assert.equal(await layout({ mode: 'panel' }), true)
+  const panel = main.getBounds()
+  // At 125% scaling a 434 DIP panel spans 542.5 physical pixels.
+  assert.ok(Math.abs(panel.width - 434) <= 1)
+  assert.equal(panel.height, 552)
+  assert.equal(panel.x + panel.width, mini.x + mini.width)
+  assert.equal(panel.y, mini.y)
+  assert.equal(main.isResizable(), false)
+  assert.equal(main.isMaximizable(), false)
+  assert.equal(main.isMovable(), true)
+  assert.equal(main.isAlwaysOnTop(), false)
+  assert.equal(await layout({ mode: 'wall' }), true)
+  assert.deepEqual(main.getSize(), [Math.min(area.width, 1120), Math.min(area.height, 720)])
+  if (!main.isResizable()) {
+    assert.ok(await js(main, '!!document.querySelector("[title=拖动调整大小]")'))
+  }
+  assert.equal(main.isMaximizable(), true)
+  assert.equal(await layout({ mode: 'mini', id: 'mini-note' }), true)
+  assert.deepEqual(main.getBounds(), mini)
+  main.setPosition(area.x, mini.y)
+  main.emit('will-move', { preventDefault: () => assert.fail('未锁定时应允许拖动') })
+  main.emit('moved')
+  assert.deepEqual(await action(), { type: 'patch-note', id: 'mini-note', patch: { hidden: 'left' } })
+  assert.deepEqual(main.getBounds(), mini)
+  assert.equal(await js(main, 'stickyHost.load()'), null)
+  const note = { id: 'ab +?', title: 'demo', text: 'hello', desktop: true, locked: false, stickers: [] }
+  const state = {
+    notes: [note], settings: { language: 'zh' }, books: [],
+    planner: { events: [], tasks: [] }, acks: {}
+  }
+  const save = () => js(main, 'stickyHost.save(' + JSON.stringify(state) + ')')
+  assert.equal(await js(main, 'stickyHost.save({})'), false)
+  assert.equal(await save(), true)
+  const win = await nextWindow('note')
+  assert.deepEqual(win.getSize(), [320, 304])
+  await assert.rejects(js(win, 'stickyHost.layout({mode:"wall"})'))
+  assert.equal(await js(win, 'stickyHost.id'), note.id)
+  assert.deepEqual(await js(win, 'stickyHost.load()'), { note, settings: state.settings, acks: {} })
+  await assert.rejects(js(win, 'stickyHost.save({})'))
+  await js(win, 'window.latest=null; stickyHost.subscribe(e=>latest=e.data); true')
+  state.acks[note.id] = { 'note-source': 3 }
+  assert.equal(await save(), true)
+  assert.deepEqual((await waitFor(() => js(win, 'latest'))).acks, state.acks)
+  note.locked = true
+  note.top = true
+  assert.equal(await save(), true)
+  assert.equal(win.isMovable(), false)
+  assert.equal(win.isResizable(), false)
+  assert.equal(win.isAlwaysOnTop(), true)
+  await js(win, 'stickyHost.window("close")')
+  assert.deepEqual(await action(), { type: 'patch-note', id: note.id, patch: { desktop: false } })
+  note.desktop = false
+  assert.equal(await save(), true)
+  assert.equal(all().length, 1)
+
+  assert.equal(await js(main, 'stickyHost.remind([{id:3}])'), true)
+  const cat = await nextWindow('reminder')
+  assert.deepEqual(cat.getSize(), [384, 320])
+  assert.equal(cat.isFocusable(), false)
+  await js(cat, 'stickyHost.send({type:"focus-task",id:3})')
+  assert.deepEqual(await action(), { type: 'focus-task', id: 3 })
+  assert.equal(await js(main, 'stickyHost.remind([])'), true)
+  assert.equal(all().length, 1)
+  assert.equal(main.isVisible(), false)
+
+  // Force a write error without changing permissions on a real user directory.
+  const studio = path.join(process.env.STICKY_USER_DATA, 'studio.json')
+  const obstruction = studio + '.tmp'
+  fs.mkdirSync(obstruction)
+  note.text = '未保存的修改'
+  assert.equal(await save(), true)
+  assert.deepEqual(await action(), { type: 'save-error' })
+  assert.equal((await js(main, 'stickyHost.load()')).notes[0].text, note.text)
+  await js(main, 'stickyHost.window("quit")')
+  assert.deepEqual(await action(), { type: 'save-error' })
+  fs.rmdirSync(obstruction)
+  await save()
+  assert.deepEqual(await action(), { type: 'save-ok' })
+  assert.equal(JSON.parse(fs.readFileSync(studio, 'utf8')).notes[0].text, note.text)
+  note.text = '退出时保存'
+  assert.equal(await save(), true)
+}
+
+if (!process.versions.electron) isolatedRun()
+else {
+  assert.equal(process.env.STICKY_TEST, '1')
+  const { app, BrowserWindow } = require('electron')
+  require('./electron/main.cjs')
+  app.whenReady().then(() => exercise(BrowserWindow)).then(() => app.quit()).catch(error => {
+    console.error(error)
+    app.exit(1)
+  })
+}
