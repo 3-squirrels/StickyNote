@@ -97,7 +97,7 @@ function FontList({value,change,reset}) {
   </div>
 }
 
-export default function Settings({settings,apply,close,demo,legacy,small}) {
+export default function Settings({settings,apply,close,demo,legacy}) {
   const [draft,edit]=useState(settings)
   const [sample,write]=useState('把喜欢的瞬间，\n写进今天。')
   const [sub,show]=useState(null)
@@ -108,7 +108,8 @@ export default function Settings({settings,apply,close,demo,legacy,small}) {
     chooser.current?.querySelector('button[aria-pressed=true],.pref-more button')?.focus({preventScroll:true})
     return ()=>active?.focus({preventScroll:true})
   },[sub])
-  const offset=small?6:0
+  // Stored font sizes include the original 6 px offset.
+  const offset=6
   const size=Math.max(15,draft.size-offset)
   function set(patch){edit(d=>({...d,...patch}))}
   function restore(){set({font:defaults.font,size:defaults.size});show(null)}
@@ -128,7 +129,7 @@ export default function Settings({settings,apply,close,demo,legacy,small}) {
         <TextAa size={19}/><span>手写字体</span>
         <span className="pref-current">{fonts[draft.font]}<CaretRight size={13} weight="bold"/></span>
       </button>
-      <Adjustment label="字号" icon={TextT} min={small?15:17} max={small?26:32} value={size} unit=" px" change={v=>set({size:v+offset})}/>
+      <Adjustment label="字号" icon={TextT} min={15} max={26} value={size} unit=" px" change={v=>set({size:v+offset})}/>
       <Adjustment label="纸面不透明度" icon={DropHalfBottom} min={90} max={100} value={draft.opacity} unit="%" change={opacity=>set({opacity})}/>
       <div className="pref-line">
         <span className="pref-cat"><Sticker type="cat"/></span><span>小猫提醒动效</span>

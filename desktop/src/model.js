@@ -10,27 +10,17 @@ export const fonts = {
   zhimangxing:'志莽行书', chill:'寒蝉书体春风', system:'系统字体'
 }
 export const face = id => id === 'system' ? 'var(--ui)' : id + ', "KaiTi", var(--ui)'
-export const defaults = {paper:'butter',font:'maoken',size:26,opacity:95,animate:true,wall:'cream'}
+export const defaults = {paper:'butter',font:'maoken',size:26,opacity:95,animate:true}
 export const uid = () => crypto.randomUUID()
 export const preview = n => n.title.trim() || n.text.trim().split('\n')[0] || '空白便签'
 export function sticker(type,x=84,y=82,size=76,angle=10) {
   return {id:uid(),type,x,y,size,angle}
 }
-export const W=1320, H=718
 export const clamp = (n,min,max) => Math.min(Math.max(min,n),max)
-// Fill the six open wall positions before staggering further rows.
-function wallPosition(index,w,h) {
-  const offset=(Math.floor(index/6)%4)*18
+export function newNote(style,props={}) {
   return {
-    x:clamp((index%3+.5)*W/3-w/2+offset,0,W-w),
-    y:clamp((Math.floor(index/3)%2+.5)*H/2-h/2+offset,32,H-h)
-  }
-}
-export function newNote(style,index=0,props={}) {
-  const {w=326,h=279}=props
-  return {
-    id:uid(),style, ...wallPosition(index,w,h), w,h, angle:0, font:null,
-    locked:false,top:false,hidden:null,deleted:false,desktop:false,
+    id:uid(),style,font:null,
+    locked:false,top:false,hidden:null,deleted:false,desktop:false,archived:false,
     title:'',text:'',image:null,stickers:[],checks:null,...props
   }
 }
@@ -38,19 +28,19 @@ export function initial() {
   const note=newNote(defaults.paper)
   return {version:1,settings:{...defaults},planner:emptyPlanner(),books:[],notes:[note],front:note.id}
 }
-const visible = n => !n.deleted && !n.hidden && !n.wallOnly
+export const isVisible = n => !n.deleted && !n.hidden && !n.archived
 
 // The main mini window owns one note. Only the other active notes need a
 // separate desktop window. Preserve identities on ordinary text edits.
 export function normalizeDesktop(state) {
   const {notes}=state
-  const primary=notes.find(n=>n.id===state.front && visible(n)) ||
-    notes.find(n=>visible(n) && !n.desktop) || notes.find(visible)
+  const primary=notes.find(n=>n.id===state.front && isVisible(n)) ||
+    notes.find(n=>isVisible(n) && !n.desktop) || notes.find(isVisible)
   const front=primary?.id ?? null
   let next=notes
   notes.forEach((note,i)=>{
     if(note.deleted || note.hidden) return
-    const desktop=!note.wallOnly && note!==primary
+    const desktop=!note.archived && note!==primary
     if(note.desktop===desktop) return
     if(next===notes) next=notes.slice()
     next[i]={...note,desktop}
@@ -58,19 +48,38 @@ export function normalizeDesktop(state) {
   return next===notes && state.front===front ? state : {...state,front,notes:next}
 }
 
+function migrateNote(note,front) {
+  // Discard only obsolete canvas coordinates. Desktop bounds and sticker
+  // coordinates live in their own fields and still belong to this note.
+  if ('archived' in note && !['wallOnly','x','y','w','h','angle'].some(key=>key in note)) return note
+  const {wallOnly,x,y,w,h,angle,...rest}=note
+  // v0.4.0 had no wallOnly flag. Only the front note and separate
+  // desktop windows were visible outside the old board.
+  const onBoard=wallOnly ?? (x!=null && y!=null && !note.desktop && note!==front && !note.browserRect && !note.autoRect)
+  return {...rest,archived:!note.hidden && (note.archived ?? (onBoard && !note.deleted))}
+}
+
 export function prepareStudio(data) {
   if(!data) return initial()
   // Previous releases cleared the sample flag on the first edit. Never
   // infer that a note is disposable from its text, image or position.
-  const notes=data.notes.filter(n=>n.sample!==true)
-  if(!notes.length) notes.push(newNote(data.settings.paper || defaults.paper))
+  const kept=data.notes.filter(n=>n.sample!==true)
+  const shown=n=>isVisible(n)&&!n.wallOnly
+  const front=kept.find(n=>n.id===data.front && shown(n)) || kept.find(shown)
+  const notes=kept.map(n=>migrateNote(n,front))
+  let settings=data.settings || {...defaults}
+  if(Object.hasOwn(settings,'wall')) {
+    const {wall,...current}=settings
+    settings=current
+  }
+  if(!notes.length) notes.push(newNote(settings.paper || defaults.paper))
   const saved=notes.find(n=>n.id===data.front)
-  const primary=saved?.desktop && notes.find(n=>visible(n) && !n.desktop)
-  return normalizeDesktop({...data,notes,front:primary?.id || data.front})
+  const primary=saved?.desktop && notes.find(n=>isVisible(n) && !n.desktop)
+  return normalizeDesktop({...data,settings,notes,front:primary?.id || data.front})
 }
 export function legacyNotes(source) {
   return (source.notes || []).flatMap(n=>n.pages?.length?n.pages:[n])
-    .map((p,i)=>newNote('butter',i,{title:String(p.title||''),text:String(p.text||'')}))
+    .map(p=>newNote('butter',{title:String(p.title||''),text:String(p.text||'')}))
 }
 export function changeNote(notes,id,patch) {
   return notes.map(n=>n.id===id?{...n,...patch,...(n.sample===true?{sample:false}:{})}:n)
@@ -84,11 +93,4 @@ export function toggleList(n) {
   const checks=lines.map(line=>/^☑\s?/.test(line))
   const text=lines.map(line=>line.replace(/^[☐☑]\s?/, '')).join('\n')
   return {text,checks}
-}
-export function arrange(notes) {
-  let i=0
-  return notes.map(n=>{
-    if(n.locked||n.hidden||n.deleted) return n
-    return {...n,angle:0,...wallPosition(i++,n.w,n.h)}
-  })
 }

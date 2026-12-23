@@ -417,13 +417,13 @@
 }
 .sp-editor button.sp-time-mode:hover { background: var(--sp-wash); }
 .sn-plan .sp-calendar-editor {
-  width: min(690px, 100vw - 28px);
-  max-height: calc(100dvh - 26px);
-  padding: 15px;
+  width: min(396px, 100cqw - 10px, 100vw - 22px);
+  max-height: min(504px, 100dvh - 26px);
+  padding: 12px;
 }
 .sp-calendar-editor header { margin-bottom: 10px; }
 .sp-calendar-editor footer { margin-top: 14px; }
-.sp-week { --time-gutter: 43px; user-select: none; }
+.sp-week { --time-gutter: 36px; user-select: none; }
 .sp-range-row { display: flex; align-items: center; margin: 7px 0; }
 .sp-range-row output { margin-right: auto; font-weight: 500; font-size: 13px; }
 .sp-range-row button { min-width: 26px; height: 27px; padding: 3px 6px; font-size: 12px; }
@@ -446,7 +446,7 @@
 .sp-week-header button[aria-current="date"] { background: #ffdfcd; }
 .sp-week-header button[aria-pressed="true"] { background: var(--sp-accent); color: var(--sp-ink); }
 .sp-week-scroll {
-  height: clamp(130px, calc(100dvh - 295px), 342px);
+  height: clamp(130px, calc(100dvh - 285px), 240px);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -456,7 +456,8 @@
 .sp-week-hours span {
   display: block;
   height: var(--hour);
-  padding: 2px 6px 0 0;
+  padding: 2px 4px 0 0;
+  font-size: 10px;
   text-align: right;
 }
 .sp-week-lane {
@@ -486,6 +487,7 @@
   border-radius: 5px;
 }
 .sp-week-selection {
+  padding: 0;
   background: var(--sp-accent);
   color: var(--sp-ink);
   text-align: center;
@@ -509,10 +511,4 @@
   height: 5px;
   border-radius: 50%;
   background: inherit;
-}
-@media (max-width: 440px) {
-  .sn-plan .sp-calendar-editor { padding-inline: 12px; }
-  .sp-week { --time-gutter: 36px; }
-  .sp-week-hours span { font-size: 10px; padding-right: 4px; }
-  .sp-week-selection { padding: 0; }
 }

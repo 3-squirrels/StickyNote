@@ -1,8 +1,5 @@
-.mode-mini,.mode-panel{display:grid;place-items:center}
-.in-browser:not(.mode-wall){
-  background:var(--canvas);
-}
-.in-browser:not(.mode-wall):before{content:"";position:absolute;inset:0;pointer-events:none;background-image:url('./grain.png');opacity:.01;z-index:-1}
+.in-browser{background:var(--canvas)}
+.in-browser:before{content:"";position:absolute;inset:0;pointer-events:none;background-image:url('./grain.png');opacity:.01;z-index:-1}
 .mini-stage{position:relative;width:100%;height:100%;isolation:isolate}
 .in-browser .mini-stage:has(.mini-empty) .mini-window{inset:0;margin:auto;width:min(328px,100%);height:min(324px,100%)}
 .in-browser .bookmarks-root{z-index:150}
@@ -77,7 +74,6 @@
 .native .writing,.native .sheet button,.mini-menu,.native .tools,.panel-bar button,.mode-panel .pop-title button{-webkit-app-region:no-drag}
 .mini-empty{display:flex;align-items:center;justify-content:center;gap:4px;border-radius:18px;margin:80px -8px 0;padding:10px 5px}
 .mini-empty .primary,.mini-empty .soft{padding:0 10px;height:34px}
-.full-panel{display:contents}
 .mini-panel{width:min(408px,calc(100vw - 20px));height:min(518px,calc(100dvh - 24px));display:flex;flex-direction:column;border-radius:22px;overflow:hidden;box-shadow:0 5px 15px #3b302622}
 .panel-bar{display:flex;align-items:center;padding:9px 10px;gap:3px;border-bottom:1px solid var(--line-soft);user-select:none}
 .panel-bar button{display:flex;gap:6px;align-items:center;justify-content:center;font-size:13px;color:#413e38;height:32px;min-width:30px;border-radius:10px}
@@ -85,22 +81,9 @@
 .panel-bar button:hover{background:var(--line-soft)}
 .panel-bar .active{background:var(--accent);color:var(--ink);font-weight:600}
 .panel-bar .mini-back{margin-right:auto}
-.panel-bar .ico{margin-left:auto}
-.panel-bar .ico svg{width:16px}
 .mini-panel-content{min-height:0;flex:1;display:flex;overflow:hidden}
-.mode-panel .drawer{width:min(400px,94vw);height:min(510px,94dvh);inset:auto;position:relative;border-radius:20px}
-.mode-panel .overlay{backdrop-filter:none;background:none}
-.mode-panel .dialog{animation:none;padding:16px 19px;width:min(400px,94vw);max-height:min(518px,94dvh);box-shadow:0 3px 12px #3927191c;border-radius:21px}
-.mode-panel .dialog .pop-title{margin-bottom:10px}
-.mode-panel .dialog h2{font-size:17px}
 .mode-panel .actions{margin-top:10px}
 .mode-panel .dialog .primary,.mode-panel .dialog .soft{height:34px}
-.mode-panel .results{max-height:min(350px,60vh)}
-.mode-mini .toast,.mode-panel .toast{bottom:12px;white-space:normal;text-align:center;max-width:min(90%,300px);width:max-content;padding:7px 11px;font-size:12px}
-.mode-wall .shrink{font-size:13px;padding:0 11px;margin-right:4px;height:34px}
-@media(max-width:1250px){.mode-wall nav{left:41%}.mode-wall nav button{padding:8px 10px}}
-@media(max-width:1040px){.mode-wall .brand{font-size:0}.mode-wall nav{left:36%}}
-@media(max-width:720px){.mode-wall .shrink svg{display:none}.mode-wall nav{left:0}}
 @media(max-width:380px){
  .paper-pop{padding:10px 12px;border-radius:15px}
  .paper-pop .menu-list button{font-size:13px;padding:6px 8px}

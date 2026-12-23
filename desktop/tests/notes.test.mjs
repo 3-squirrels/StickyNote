@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {arrange, changeNote, initial, legacyNotes, newNote, normalizeDesktop, papers, prepareStudio, sticker, toggleList} from '../src/model.js'
+import {changeNote, initial, isVisible, legacyNotes, newNote, normalizeDesktop, papers, prepareStudio, sticker, toggleList} from '../src/model.js'
 
 test('首次启动只有一张可移动的空白便签',()=>{
   const state=prepareStudio(null)
@@ -8,6 +8,10 @@ test('首次启动只有一张可移动的空白便签',()=>{
   const [n]=state.notes
   assert.equal(n.id,state.front)
   assert.deepEqual([n.title,n.text,n.stickers,n.image,n.locked,n.desktop],['','',[],null,false,false])
+  assert.equal(n.archived,false)
+  assert.equal(isVisible(n),true)
+  assert.ok(!('wall' in state.settings))
+  for(const key of ['x','y','w','h','angle','wallOnly']) assert.ok(!(key in n))
   assert.deepEqual(state.books,[])
   assert.deepEqual(state.planner,{events:[],tasks:[]})
   assert.equal(normalizeDesktop(state),state)
@@ -18,8 +22,8 @@ test('只移除旧版未编辑的样例，保留编辑内容、隐藏状态、�
   state.settings.paper='paw'
   state.notes[0].sample=true
   const edited=changeNote(state.notes,state.front,{text:'我的文字'})[0]
-  const hidden=newNote('ticket',1,{hidden:'right'})
-  const deleted=newNote('glass',2,{deleted:true})
+  const hidden=newNote('ticket',{hidden:'right'})
+  const deleted=newNote('glass',{deleted:true})
   const migrated=prepareStudio(state)
   assert.notEqual(migrated.front,state.front)
   assert.equal(migrated.notes[0].style,'paw')
@@ -35,8 +39,8 @@ test('只移除旧版未编辑的样例，保留编辑内容、隐藏状态、�
   assert.equal(prepareStudio({...state,notes:[hidden,deleted]}).front,null)
 })
 
-test('主窗口与独立便签不重复，收起后可取回，明确留在墙上的便签不弹窗',()=>{
-  const notes=[newNote('butter'),newNote('paw',1,{desktop:true}),newNote('glass',2),newNote('ticket',3,{wallOnly:true})]
+test('主窗口与独立便签不重复，侧边便签可取回，归档便签不弹窗',()=>{
+  const notes=[newNote('butter'),newNote('paw',{desktop:true}),newNote('glass'),newNote('ticket',{archived:true})]
   const state=prepareStudio({notes,front:notes[1].id})
   assert.equal(state.front,notes[0].id)
   assert.deepEqual(state.notes.map(n=>n.desktop),[false,true,true,false])
@@ -50,20 +54,60 @@ test('主窗口与独立便签不重复，收起后可取回，明确留在墙�
   assert.equal(normalizeDesktop(back),back)
 })
 
-test('前六张便签分散摆放，后续便签不与第一张完全重合',()=>{
-  const notes=Array.from({length:7},(_,i)=>newNote('butter',i))
-  notes.slice(0,6).forEach((n,i)=>{
-    for (const other of notes.slice(0,i)) {
-      assert.ok(Math.abs(n.x-other.x)>=n.w || Math.abs(n.y-other.y)>=n.h)
-    }
+test('旧版收起便签迁入归档，保留内容、桌面位置和贴纸，取回后重启不再归档',()=>{
+  const studio=initial()
+  const {archived,...original}=newNote('paw',{
+    title:'日记',text:'内容',locked:true,stickers:[sticker('heart',30,40,80,-15)],
+    browserRect:{left:30,top:42,width:401,height:360}
   })
-  assert.notEqual(notes[0].x,notes[6].x)
+  const old={...original,wallOnly:true,x:110,y:150,w:326,h:279,angle:15,desktop:true}
+  const data={...studio,settings:{...studio.settings,wall:'lake'},notes:[old],front:old.id}
+  const before=structuredClone(data)
+  const state=prepareStudio(data)
+  assert.deepEqual(data,before)
+  assert.equal(state.front,null)
+  assert.deepEqual(state.notes,[{...original,archived:true}])
+  assert.equal(isVisible(state.notes[0]),false)
+  assert.deepEqual(state.settings,studio.settings)
+  const restored=normalizeDesktop({...state, notes:changeNote(state.notes,old.id,{archived:false})})
+  assert.equal(restored.front,old.id)
+  assert.deepEqual(prepareStudio(restored),restored)
+  const mixed=prepareStudio({...data,notes:[{...old,archived:false}]})
+  assert.deepEqual(mixed,restored)
+})
+
+test('从 0.4.0 升级时只打开原主便签和独立桌面便签，其余留在列表',()=>{
+  function previous(props={}) {
+    const {archived,...note}=newNote('tape',{x:0,y:40,w:326,h:279,...props})
+    return note
+  }
+  const notes=[previous({text:'记录'}),previous({desktop:true}),previous(),previous({hidden:'right'})]
+  const state=prepareStudio({notes,front:notes[2].id})
+  assert.equal(state.front,notes[2].id)
+  assert.deepEqual(state.notes.filter(isVisible).map(n=>n.id),[notes[1].id,notes[2].id])
+  assert.equal(state.notes[0].archived,true)
+  assert.equal(state.notes[0].text,'记录')
+  assert.equal(state.notes[3].hidden,'right')
+  assert.deepEqual(prepareStudio(state),state)
+  assert.equal(prepareStudio({notes}).front,notes[0].id)
+})
+
+test('旧版同时标为侧边和收起时仍保留为书签，可以直接放回桌面',()=>{
+  const {archived,...base}=newNote('grid')
+  const old={...base,hidden:'right',wallOnly:true}
+  const state=prepareStudio({notes:[old],front:old.id})
+  assert.equal(state.front,null)
+  assert.equal(isVisible(state.notes[0]),false)
+  assert.deepEqual(state.notes,[{...base,hidden:'right',archived:false}])
+  const restored=normalizeDesktop({...state,notes:changeNote(state.notes,old.id,{hidden:null})})
+  assert.equal(restored.front,old.id)
+  assert.deepEqual(restored.notes,[{...base,archived:false}])
 })
 
 test('七种纸面均能编辑、收起、恢复，保留贴纸和固定状态',()=>{
   for (const style of Object.keys(papers)) {
     const decor=sticker('heart', 32, 41, 75, -12)
-    const n=newNote(style,1,{locked:true,stickers:[decor]})
+    const n=newNote(style,{locked:true,stickers:[decor]})
     const hidden=changeNote([n],n.id,{hidden:'right',text:'买花'})
     const recovered=changeNote(hidden,n.id,{hidden:null})
     assert.deepEqual(recovered[0],{...n,text:'买花'})
@@ -73,15 +117,6 @@ test('七种纸面均能编辑、收起、恢复，保留贴纸和固定状态',
 test('切换普通与清单模式后勾选结果保留',()=>{
   const n={text:'去散步\n取快递\n',checks:[false,true,false]}
   assert.deepEqual(toggleList(toggleList(n)),n)
-})
-test('整理便签跳过锁定、隐藏和已删除的便签',()=>{
-  const notes=Array.from({length:4},(_,i)=>newNote('butter',i,{angle:5}))
-  notes[0].locked=true
-  notes[1].hidden='left'
-  notes[2].deleted=true
-  const next=arrange(notes)
-  assert.deepEqual(next.slice(0,3),notes.slice(0,3))
-  assert.equal(next[3].angle,0)
 })
 test('旧版多页便签导入副本时保留标题和换行',()=>{
   const source={notes:[{pages:[{title:'随记',text:'A\nB'},{title:'待办',text:'☑ 看书'}]},{text:'便签'}]}

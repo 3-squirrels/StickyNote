@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom'
 import {BookOpenText, GearSix, SlidersHorizontal, ArrowCounterClockwise, ArrowsOutSimple, Check, DotsThree, ImageSquare, ListChecks,
   LockKey, Minus, Monitor, Palette, Plus, PushPin, SidebarSimple, Smiley, Trash, X, TextT} from '@phosphor-icons/react'
 import {Sticker,stickers} from './Doodles'
-import {clamp,face,papers,fonts,sticker,toggleList,W,H} from './model'
+import {clamp,face,papers,fonts,sticker,toggleList} from './model'
 import './paper.css'
 
 export const host=window.stickyHost
@@ -18,16 +18,16 @@ export function Decoration({kind}) {
     <i/><b/>{kind==='paw' && <><span/><em/></>}
   </span>
 }
-export function Swatch({kind,onClick,selected=false,label=''}) {
+export function Swatch({kind,onClick,selected=false}) {
   return <button className={'swatch '+kind+(selected?' chosen':'')} onClick={onClick}
-    aria-label={label+papers[kind]} title={label+papers[kind]}>
+    aria-label={papers[kind]} title={papers[kind]}>
     <span className="surface"/><Decoration kind={kind}/>
   </button>
 }
-function drag(e,scale,move,end) {
+function drag(e,move,end) {
   e.preventDefault()
   const {clientX:x,clientY:y}=e
-  const update=p=>move((p.clientX-x)/scale,(p.clientY-y)/scale,p)
+  const update=p=>move(p.clientX-x,p.clientY-y)
   const stop=p=>{
     window.removeEventListener('pointermove',update)
     window.removeEventListener('pointerup',stop)
@@ -59,7 +59,7 @@ async function pickPhoto() {
 }
 const imageMin=20
 const imageMax=100
-function Photo({note,patch,replace,angle,scale}) {
+function Photo({note,patch,replace}) {
   const [ratio,setRatio]=useState(1)
   const [draft,setDraft]=useState(null)
   const width=draft??clamp(note.imageWidth??85,imageMin,imageMax)
@@ -76,11 +76,9 @@ function Photo({note,patch,replace,angle,scale}) {
     const picture=handle.parentElement
     const x=picture.offsetWidth/2, y=picture.offsetHeight
     if(!x&&!y)return
-    const a=angle*Math.PI/180
-    const vx=x*Math.cos(a)-y*Math.sin(a), vy=x*Math.sin(a)+y*Math.cos(a)
     let next=width
-    drag(e,scale,(dx,dy)=>{
-      next=clamp(Math.round(width*(1+(dx*vx+dy*vy)/(x*x+y*y))),imageMin,imageMax)
+    drag(e,(dx,dy)=>{
+      next=clamp(Math.round(width*(1+(dx*x+dy*y)/(x*x+y*y))),imageMin,imageMax)
       setDraft(next)
     },event=>{
       setDraft(null)
@@ -168,15 +166,13 @@ function Popup({anchor,close,children}) {
   const style={left:clamp(anchor.x-146,10,Math.max(10,window.innerWidth-302)),top:clamp(anchor.y+10,10,Math.max(10,window.innerHeight-height))}
   return createPortal(<div ref={el} className="paper-pop frost" style={style} onPointerDown={e=>e.stopPropagation()}>{children}</div>,document.body)
 }
-export function Paper({note:n,patch,settings,scale=1,raise,native=false,compact=false,focus,edgeHint,restore,mini,children}) {
+export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
   const [popup,show]=useState(null)
   const [active,select]=useState(null)
   const [paper,previewPaper]=useState(null)
-  const [pos,move]=useState(null)
   const sheet=useRef()
   const title=useRef()
   const kind=paper||n.style
-  const free=!native&&!compact
   const selected=n.stickers.find(s=>s.id===active)
   const locked=n.locked
   const toggleLock=()=>patch({locked:!locked})
@@ -201,45 +197,21 @@ export function Paper({note:n,patch,settings,scale=1,raise,native=false,compact=
   function adjust(id,p) {
     patch({stickers:n.stickers.map(s=>s.id===id?{...s,...p}:s)})
   }
-  function begin(e) {
-    if(!free||locked||e.button!==0||e.target.closest('button, input, textarea, .sticker-edit, .handle')) return
-    let next=null, side=null
-    drag(e,scale,(dx,dy,p)=>{
-      next={x:clamp(n.x+dx,0,W-n.w),y:clamp(n.y+dy,26,H-n.h)}
-      side=p.clientX<24?'left':p.clientX>innerWidth-24?'right':null
-      edgeHint(side)
-      move(next)
-    },()=>{
-      move(null)
-      edgeHint(null)
-      if(next)patch(side?{hidden:side}:next)
-    })
-  }
-  function resize(e) {
-    let next
-    drag(e,scale,(dx,dy)=>{
-      next={w:clamp(n.w+dx,245,W-n.x),h:clamp(n.h+dy,175,H-n.y)}
-      move(next)
-    },()=>{if(next)patch(next);move(null)})
-  }
   function moveSticker(s,e) {
+    if(e.button!==0)return
     select(s.id)
     const {offsetWidth:w,offsetHeight:h}=sheet.current
-    const a=(free?n.angle:0)*Math.PI/180
-    drag(e,scale,(dx,dy)=>adjust(s.id,{
-      x:clamp(s.x+(dx*Math.cos(a)+dy*Math.sin(a))*100/w,4,96),
-      y:clamp(s.y+(dy*Math.cos(a)-dx*Math.sin(a))*100/h,4,96)
+    drag(e,(dx,dy)=>adjust(s.id,{
+      x:clamp(s.x+dx*100/w,4,96),
+      y:clamp(s.y+dy*100/h,4,96)
     }))
   }
   function action(p) {patch(p);close()}
-  const {x,y,w,h}={...n,...pos}
-  const defaultSize=(mini||native||compact)?Math.max(15,settings.size-6):settings.size
+  const defaultSize=Math.max(15,settings.size-6)
   const size=clamp(n.fontSize??defaultSize,12,48)
   const setSize=value=>patch({fontSize:clamp(value,12,48)})
-  const style={ '--hand':face(n.font||settings.font),'--size':size+'px','--alpha':settings.opacity/100,
-    ...(free?{left:x,top:y,width:w,height:h,transform:'rotate('+n.angle+'deg)'}:{}) }
-  return <article ref={sheet} style={style} className={['sheet',kind,native?'standalone':'',compact?'compact':'',pos?'moving':'',n.image?'with-image':'',!locked?'unlocked':'',popup?'opened':''].join(' ')}
-    onPointerDownCapture={raise} onPointerDown={begin}
+  const style={'--hand':face(n.font||settings.font),'--size':size+'px','--alpha':settings.opacity/100}
+  return <article ref={sheet} style={style} className={['sheet',kind,'compact',n.image?'with-image':'',!locked?'unlocked':'',popup?'opened':''].join(' ')}
     onContextMenu={e=>{if(!e.target.closest('input,textarea'))menu('more')(e)}}>
     <div className="surface"/><div className="paper-layer"/>
     <button className="lock" title={locked?'解除固定':'固定位置'} aria-label={locked?'解除固定':'固定位置'} onClick={toggleLock}>
@@ -248,7 +220,7 @@ export function Paper({note:n,patch,settings,scale=1,raise,native=false,compact=
     {children}
     {kind==='paw'&&<div className="pawprint"><i/><b/><em/></div>}
     <div className={'writing'+(!n.title?' untitled':'')}>
-      {n.image&&<Photo note={n} patch={patch} replace={photo} scale={scale} angle={free?n.angle:0}/>}
+      {n.image&&<Photo note={n} patch={patch} replace={photo}/>}
       {(!n.image||n.title)&&<div className="paper-heading">
         <input aria-label="便签标题" ref={title} value={n.title} placeholder="标题" onChange={e=>patch({title:e.target.value})}
           onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing)sheet.current.querySelector('textarea,.paper-list input')?.focus()}}/>
@@ -259,7 +231,7 @@ export function Paper({note:n,patch,settings,scale=1,raise,native=false,compact=
           placeholder="写点什么…" onChange={e=>patch({text:e.target.value})}/>}
     </div>
     {n.stickers.map(s=><button key={s.id} className={'decal'+(active===s.id?' editing':'')} aria-label="调整贴纸"
-      style={{left:s.x+'%',top:s.y+'%',width:mini||native?s.size*.68:s.size,transform:'translate(-50%,-50%) rotate('+s.angle+'deg)'}}
+      style={{left:s.x+'%',top:s.y+'%',width:mini?s.size*.68:s.size,transform:'translate(-50%,-50%) rotate('+s.angle+'deg)'}}
       onPointerDown={e=>moveSticker(s,e)} onClick={()=>select(s.id)}><Sticker type={s.type}/></button>)}
     {selected&&<div className="sticker-edit frost">
       <Icon name="缩小" icon={Minus} onClick={()=>adjust(active,{size:Math.max(32,selected.size-10)})}/>
@@ -278,12 +250,9 @@ export function Paper({note:n,patch,settings,scale=1,raise,native=false,compact=
         <Icon name="笔记" icon={BookOpenText} onClick={()=>mini.go(2)}/>
         <Icon name="设置" icon={GearSix} onClick={()=>mini.open('settings')}/>
       </>}
-      {mini?null:restore?<Icon icon={Monitor} name="取回" onClick={restore}/>:
-        <Icon name={n.wallOnly?'放到电脑桌面':'收回便签墙'} icon={Monitor} active={!n.wallOnly}
-          onClick={()=>patch({wallOnly:!n.wallOnly,desktop:!!n.wallOnly})}/>}
+      {restore&&<Icon icon={Monitor} name="取回" onClick={restore}/>}
       <Icon name="更多操作" icon={mini?SlidersHorizontal:DotsThree} onClick={menu('more')}/>
     </div>}
-    {free&&!locked&&<button className="handle" aria-label="调整大小" onPointerDown={resize}><ArrowsOutSimple size={17}/></button>}
     {popup&&<Popup anchor={popup} close={close}>
       <div className="pop-title"><strong>{{style:'便签样式',stickers:'贴纸',more:'便签操作',font:'字体和字号'}[popup.type]}</strong><Icon icon={X} name="关闭" onClick={close}/></div>
       {popup.type==='style'&&<>
@@ -314,10 +283,10 @@ export function Paper({note:n,patch,settings,scale=1,raise,native=false,compact=
       </div>}
       {popup.type==='more'&&<div className="menu-list">
         <button onClick={()=>action({locked:!locked})}><LockKey/>{locked?'解除固定':'固定位置'}</button>
-        {host&&<button onClick={()=>action(n.wallOnly?{top:true,wallOnly:false,desktop:true}:{top:!n.top})}><PushPin/>{n.top&&!n.wallOnly?'取消桌面置顶':'在电脑桌面置顶'}</button>}
+        {host&&<button onClick={()=>action({top:!n.top})}><PushPin/>{n.top?'取消桌面置顶':'在电脑桌面置顶'}</button>}
         {!n.hidden&&<div className="note-sides">
-          <button onClick={()=>action({hidden:'left'})}><SidebarSimple/>收至左侧</button>
-          <button onClick={()=>action({hidden:'right'})}><SidebarSimple/>收至右侧</button>
+          <button onClick={()=>action({hidden:'left',archived:false})}><SidebarSimple/>收至左侧</button>
+          <button onClick={()=>action({hidden:'right',archived:false})}><SidebarSimple/>收至右侧</button>
         </div>}
         <button onClick={photo}><ImageSquare/>{n.image?'更换照片':'添加照片'}</button>
         {n.image&&<button onClick={()=>action({image:null,imageWidth:null})}><X/>移除照片</button>}

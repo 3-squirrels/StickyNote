@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {ArrowLeft, BookOpenText, CalendarDots, DotsSix, DotsThree, ArrowsOutSimple, GearSix,
-  MagnifyingGlass, Note, Plus, SidebarSimple, SquaresFour, Trash, X} from '@phosphor-icons/react'
+  Archive, MagnifyingGlass, Plus, Trash, X} from '@phosphor-icons/react'
 import {Paper,Icon,host} from './Paper'
 import {clamp} from './model'
 import './mini.css'
@@ -17,7 +17,7 @@ function Today({show}) {
   </button>
 }
 
-function MiniMenu({close,go,open,drawer,wall}) {
+function MiniMenu({close,go,open,archive}) {
   const el=useRef()
   useEffect(()=>{
     const outside=e=>{if(!el.current?.contains(e.target))close()}
@@ -30,9 +30,10 @@ function MiniMenu({close,go,open,drawer,wall}) {
     }
   },[close])
   const options=[
+    [MagnifyingGlass,'全部便签',()=>open('search')],
     [CalendarDots,'每日计划',()=>go(1)],[BookOpenText,'笔记',()=>go(2)],
-    [MagnifyingGlass,'查找便签',()=>open('search')],[SidebarSimple,'侧边收纳',()=>drawer('all')],
-    [SquaresFour,'便签墙',wall],[Trash,'回收站',()=>open('trash')],[GearSix,'设置',()=>open('settings')]
+    ...(archive?[[Archive,'收起这张',archive]]:[]),
+    [Trash,'回收站',()=>open('trash')],[GearSix,'设置',()=>open('settings')]
   ]
   return <div className="mini-menu frost menu-list" ref={el}>
     {options.map(([Glyph,label,run])=><button key={label} onClick={()=>{close();run()}}><Glyph/>{label}</button>)}
@@ -95,7 +96,7 @@ export function BrowserDesk({notes,level,bring,...props}) {
     <Mini {...props} key={note.id} note={note} bounds={positions.get(note.id)} zIndex={level[note.id]||i+1} raise={()=>bring(note.id)}/>)
 }
 
-export function Mini({note,create,patch,settings,go,open,drawer,wall,focus,bounds,zIndex,raise}) {
+export function Mini({note,create,patch,settings,go,open,focus,bounds,zIndex,raise}) {
   const [menu,show]=useState(false)
   const [pos,move]=useState(null)
   function start(e) {
@@ -137,12 +138,12 @@ export function Mini({note,create,patch,settings,go,open,drawer,wall,focus,bound
   return <div className={'mini-window'+(host?' native':'')+(menu?' has-menu':'')}
     style={host?undefined:{...(pos||bounds),zIndex}} onPointerDownCapture={raise} onPointerDown={start}>
     {note?<Paper key={note.id} note={note} patch={p=>patch(note.id,p)} settings={settings}
-        compact focus={focus===note.id} mini={{open,go}}>
+        focus={focus===note.id} mini={{open,go}}>
         <div className="mini-top">
           <Today show={()=>go(1)}/>
           <Icon icon={Plus} name="新建便签" onClick={()=>create()}/>
           {menuButton}
-          {host&&<Icon icon={X} name={host.role==='note'?'收回便签墙':'关闭窗口'} onClick={()=>host.window('close')}/>}
+          {host&&<Icon icon={X} name={host.role==='note'?'收起便签':'关闭窗口'} onClick={()=>host.window('close')}/>}
         </div>
         {!note.locked&&<>
           <Icon icon={DotsSix} name="拖动便签" className="mini-grab"/>
@@ -150,9 +151,10 @@ export function Mini({note,create,patch,settings,go,open,drawer,wall,focus,bound
         </>}
       </Paper>:<div className="mini-empty frost">
       <button className="primary" onClick={()=>create()}><Plus size={17}/>写张便签</button>
+      <button className="soft" onClick={()=>open('search')}><MagnifyingGlass size={16}/>全部便签</button>
       {menuButton}
     </div>}
-    {menu&&<MiniMenu {...{go,open,wall,drawer}} close={()=>show(false)}/>}
+    {menu&&<MiniMenu {...{go,open}} archive={note?()=>patch(note.id,{archived:true}):null} close={()=>show(false)}/>}
   </div>
 }
 
@@ -160,12 +162,8 @@ export function PanelBar({go,tab,back}) {
   return <div className="panel-bar">
     <button className="mini-back" onClick={back}><ArrowLeft size={16}/>便签</button>
     {[[CalendarDots,'每日计划'],[BookOpenText,'笔记']].map(([Glyph,label],i)=>
-      <button key={label} className={tab===i+1?'active':''} onClick={()=>go(i+1)}>
+      <button key={label} aria-pressed={tab===i+1} className={tab===i+1?'active':''} onClick={()=>go(i+1)}>
         <Glyph size={16}/>{label}
       </button>)}
-    <Icon name="收回小便签" icon={X} onClick={back}/>
   </div>
-}
-export function SmallButton({shrink}) {
-  return <button className="soft shrink" onClick={shrink} title="收回小便签"><Note size={16}/>小便签</button>
 }

@@ -42,8 +42,7 @@ let failed = false
 let rejectedSave = false
 const layouts = {
   mini: { width: 328, height: 324 },
-  panel: { width: 434, height: 552 },
-  wall: { width: 1120, height: 720 }
+  panel: { width: 434, height: 552 }
 }
 const miniKey = '@main:mini'
 const noteSize = layouts.mini
@@ -198,7 +197,6 @@ function anchoredBounds(mode) {
 function setLayout(next) {
   if (!next || !Object.hasOwn(layouts, next.mode)) return false
   const { mode, id } = next
-  const wall = mode === 'wall'
   const locked = mode === 'mini' && !!next.locked
   const top = mode === 'mini' && !!next.top
   const folded = mode === 'mini' && !id && !!next.folded
@@ -208,11 +206,7 @@ function setLayout(next) {
     remember(id, anchor)
   }
   if (mode !== layout.mode || (changed && mode === 'mini')) {
-    if (main.isMaximized()) main.unmaximize()
-    main.setResizable(wall)
-    main.setMaximizable(wall)
     main.setBounds(anchoredBounds(mode))
-    main.webContents.send('sticky:resize-handle', wall && !main.isResizable())
   }
   if (main.isMovable() === locked) main.setMovable(!locked)
   if (main.isAlwaysOnTop() !== top) main.setAlwaysOnTop(top)
@@ -245,7 +239,6 @@ function attachWindowDrag(win) {
     if (!start) return
     const initial = start
     start = null
-    if (win.isMaximized()) return
     const bounds = win.getBounds()
     if (win === main && layout.mode !== 'mini') {
       anchor = fit({ ...anchor, x: bounds.x + bounds.width - anchor.width, y: bounds.y }, areaFor(bounds))
@@ -307,13 +300,27 @@ function createNote(note, restoring) {
     if (quitting) return
     event.preventDefault()
     win.hide()
-    emit(main, { type: 'patch-note', id, patch: { desktop: false, wallOnly: true } })
+    emit(main, { type: 'patch-note', id, patch: { desktop: false, archived: true } })
   })
 }
 
+// Windows can give a narrow transparent window a 64px native frame. At a
+// monitor boundary that frame can switch to the neighbouring display's DPI.
+// Keep the frame on this display and clip both painting and hit testing.
+function bookmarkFrame(rect, side) {
+  if (process.platform !== 'win32' || rect.width >= 64) return rect
+  return { ...rect, width: 64, x: side === 'right' ? rect.x + rect.width - 64 : rect.x }
+}
+
 function resizeBookmarks(record, expanded) {
-  record.expanded = expanded
-  record.win.setBounds(bookmarkRect(record.id, record.area, record.payload.notes.length, expanded))
+  const rect = bookmarkRect(record.id, record.area, record.payload.notes.length, expanded)
+  const frame = bookmarkFrame(rect, record.id)
+  record.win.setBounds(frame)
+  if (process.platform === 'win32') {
+    record.win.setShape(frame.width === rect.width ? [] : [
+      { x: rect.x - frame.x, y: 0, width: rect.width, height: rect.height }
+    ])
+  }
 }
 
 function syncBookmarks(side) {
@@ -330,7 +337,7 @@ function syncBookmarks(side) {
   if (!win) {
     const area = positions[list[0].id] ? areaFor(positions[list[0].id]) : areaFor(anchor)
     const bar = spawn('bookmarks', side, payload, {
-      ...bookmarkRect(side, area, list.length, false),
+      ...bookmarkFrame(bookmarkRect(side, area, list.length, false), side),
       movable: false, alwaysOnTop: true, focusable: false
     })
     const record = windows.get(bar.webContents)
@@ -349,7 +356,7 @@ function syncBookmarks(side) {
 function reconcile(restoring = false) {
   const active = new Set()
   for (const note of state?.notes || []) {
-    if (!note.desktop || note.wallOnly || note.deleted || note.hidden || !note.id || note.sample === true) continue
+    if (!note.desktop || note.archived || note.deleted || note.hidden || !note.id || note.sample === true) continue
     active.add(note.id)
     const win = notes.get(note.id)
     if (!win) {
@@ -413,15 +420,17 @@ function setupUpdates() {
 
 function setupTray() {
   const newNote = () => emit(main, { type: 'new-note', desktop: true })
+  const openPanel = panel => {
+    show(main)
+    emit(main, { type: 'navigate', panel })
+  }
   tray = new Tray(icon)
   tray.setToolTip(name)
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: '打开主窗口', click: () => show(main) },
     { label: '新建桌面便签    Ctrl+Alt+N', click: newNote },
-    ...['left', 'right'].map(side => ({
-      label: side === 'left' ? '打开左侧边栏' : '打开右侧边栏',
-      click: () => { show(main); emit(main, { type: 'edge', side }) }
-    })),
+    { label: '全部便签', click: () => openPanel('search') },
+    { label: '侧边收纳', click: () => openPanel('side') },
     { type: 'separator' },
     { label: '检查更新', click: () => { show(main); updates.command('check') } },
     { label: '退出', click: () => app.quit() }
@@ -449,14 +458,6 @@ function ipc(method, handler, mainOnly = false) {
 }
 
 function setupIPC() {
-  ipcMain.on('sticky:resize', (event, size) => {
-    const record = windows.get(event.sender)
-    if (!record || event.senderFrame !== event.sender.mainFrame || record.win.isMaximized()) return
-    const wall = record.role === 'main' && layout.mode === 'wall'
-    if (!wall || !Number.isFinite(size?.width) || !Number.isFinite(size?.height)) return
-    const bounds = record.win.getBounds()
-    record.win.setBounds(fit({ ...bounds, width: size.width, height: size.height }, areaFor(bounds), 860, 560))
-  })
   ipc('gesture', gesture)
   ipc('bookmark', (record, action) => {
     if (record.role !== 'bookmarks') return false
@@ -479,9 +480,6 @@ function setupIPC() {
       case 'show': show(main); break
       case 'close': win.close(); break
       case 'minimize': if (role === 'main') win.minimize(); break
-      case 'maximize':
-        if (role === 'main' && layout.mode === 'wall') win.isMaximized() ? win.unmaximize() : win.maximize()
-        break
       case 'quit': if (role === 'main') app.quit(); break
     }
   })
@@ -541,7 +539,7 @@ function fitWindows() {
     resizeBookmarks(record, false)
   }
   for (const win of [main, ...notes.values(), reminder]) {
-    if (!win || win.isDestroyed() || win.isMaximized()) continue
+    if (!win || win.isDestroyed()) continue
     const bounds = win.getBounds()
     const area = areaFor(bounds)
     win.setBounds(fit(bounds, area))

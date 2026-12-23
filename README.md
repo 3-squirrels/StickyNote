@@ -10,7 +10,9 @@ Windows 桌面便签。窗口浮在桌面上，可以贴边收起，文字、勾
 - 拖到屏幕右侧或左侧即可收起，也可在「更多操作」里选择收纳方向。收起的便签排成一列小书签，悬停预览，单击取回。
 - 鼠标移到便签上，点击底部「字体和字号」可单独调整这张便签的字号。插入图片后拖图片右下角可等比缩放。
 - 点击日期进入「每日计划」，添加日程时在周历中按住一天的时间格，上下拖动选择起止时间。每格 15 分钟，单击默认选中 30 分钟，也可切换到手动选时。填好标题后保存。
-- 从右上角菜单进入便签墙，可管理收回的便签。点「小便签」返回桌面。
+- 右上角「… → 全部便签」可按标题和正文搜索，按桌面、侧边或已收起筛选。点一行即可定位或取回便签，点铅笔可直接编辑收起的便签。
+- 选择「… → 收起这张」可暂时移出桌面，稍后从「已收起」取回。原来只放在便签墙上的内容也会转到这里。
+- 每日计划与笔记共用一个小窗。点「笔记」可新建、编辑和预览 Markdown，也可以打开本地文件。点左上角「便签」回到桌面。
 
 在 Windows x64 上使用 Node.js 22.12+ 安装和启动。
 
@@ -26,7 +28,7 @@ npm run preview
 
 新版数据位于 `%APPDATA%\StickyNote Studio`。旧版按页导入标题与正文副本，原有数据保持原样，图片和富文本格式暂不迁移。两个版本共用新建快捷键 `Ctrl+Alt+N`，同时运行时可能冲突。关闭主窗口后提醒在托盘运行，完全退出后暂停。语音入口聚焦日程标题，需使用微信输入法的语音快捷键。
 
-内置手写字体的来源见[需求文档](docs/每日计划需求.md)，版权声明和许可随附在 `desktop/public/fonts/`。示例图片取自 Unsplash 的[海边列车](https://unsplash.com/photos/a-green-train-traveling-down-tracks-next-to-the-ocean-rYF-prmrzws)、[山湖](https://unsplash.com/photos/calm-lake-reflecting-misty-mountains-and-cloudy-sky-gTQ8U8NbDEc)和[雪山倒影](https://unsplash.com/photos/mountains-and-a-lake-reflect-into-the-water-kAka4DXUvDw)。
+内置手写字体的来源见[需求文档](docs/每日计划需求.md)，版权声明和许可随附在 `desktop/public/fonts/`。为兼容旧版已编辑便签，保留了来自 Unsplash 的[海边列车](https://unsplash.com/photos/a-green-train-traveling-down-tracks-next-to-the-ocean-rYF-prmrzws)图片。
 
 ## Windows 安装版与更新
 
