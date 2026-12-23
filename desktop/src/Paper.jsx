@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react'
 import {createPortal} from 'react-dom'
-import {BookOpenText, GearSix, SlidersHorizontal, ArrowCounterClockwise, ArrowsOutSimple, Check, DotsThree, ImageSquare, ListChecks,
+import {BookOpenText, GearSix, SlidersHorizontal, ArrowCounterClockwise, ArrowLineRight, ArrowLineUp, ArrowsOutSimple, Check, DotsThree, ImageSquare, ListChecks,
   LockKey, Minus, Monitor, Palette, Plus, PushPin, SidebarSimple, Smiley, Trash, X, TextT} from '@phosphor-icons/react'
 import {Sticker,stickers} from './Doodles'
 import FontPicker from './FontPicker'
@@ -302,6 +302,14 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
       <Icon name="移除贴纸" icon={Trash} onClick={()=>{patch({stickers:n.stickers.filter(s=>s.id!==active)});select(null)}}/>
       <Icon name="完成" icon={Check} onClick={()=>select(null)}/>
     </div>}
+    {mini&&<div className="note-window-actions" role="group" aria-label="便签窗口操作">
+      <Icon name={n.top?'取消桌面置顶':'在电脑桌面置顶'} icon={PushPin}
+        active={!!n.top} aria-pressed={!!n.top} onClick={()=>action({top:!n.top})}/>
+      <Icon name="收至右侧" icon={ArrowLineRight} onClick={()=>action({hidden:'right',archived:false})}/>
+      <Icon name={n.hidden==='top'?'取消顶部自动隐藏':'收至顶部并自动隐藏'} icon={ArrowLineUp}
+        active={n.hidden==='top'} aria-pressed={n.hidden==='top'}
+        onClick={()=>action({hidden:n.hidden==='top'?null:'top',archived:false})}/>
+    </div>}
     {!selected&&<div className="tools frost">
       <Icon name="样式" icon={Palette} onClick={menu('style')}/>
       <button className="ico note-type" title="字体和字号" aria-label="字体和字号" aria-expanded={popup?.type==='font'}
@@ -344,14 +352,11 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
       </div>}
       {popup.type==='more'&&<div className="menu-list">
         <button onClick={()=>action({locked:!locked})}><LockKey/>{locked?'解除固定':'固定位置'}</button>
-        {host&&<button onClick={()=>action({top:!n.top})}><PushPin/>{n.top?'取消桌面置顶':'在电脑桌面置顶'}</button>}
-        {!n.hidden&&<div className="note-sides">
+        {!n.deleted&&n.hidden!=='left'&&
           <button onClick={()=>action({hidden:'left',archived:false})}><SidebarSimple/>收至左侧</button>
-          <button onClick={()=>action({hidden:'right',archived:false})}><SidebarSimple/>收至右侧</button>
-        </div>}
+        }
         <button onClick={photo}><ImageSquare/>{n.image?'更换照片':'添加照片'}</button>
         {n.image&&<button onClick={()=>action({image:null,imageWidth:null})}><X/>移除照片</button>}
-        <button onClick={menu('font')}><TextT/>字体和字号</button>
         <button className="danger" onClick={()=>action({deleted:true,hidden:null})}><Trash/>移到回收站</button>
       </div>}
     </Popup>}

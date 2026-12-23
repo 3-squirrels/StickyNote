@@ -61,7 +61,8 @@ test('工作区支持负坐标，屏幕断开后仍能看见便签并在左右�
   assert.deepEqual(right, { x: -350, y: 32, width: 350, height: 640 })
   assert.equal(support.sideAt(left, area, 6), 'left')
   assert.equal(support.sideAt(right, area, 6), 'right')
-  assert.equal(support.sideAt({ ...left, x: -940 }, area, 6), null)
+  assert.equal(support.sideAt({ ...left, x: -940 }, area, 6), 'top')
+  assert.equal(support.sideAt({ ...left, x: -940, y: 52 }, area, 6), null)
 })
 
 test('桌面便签优先分开摆放，取回时避开占用原位置的新便签', () => {
@@ -88,6 +89,28 @@ test('多张书签沿工作区边缘集中排列，展开预览后右侧位置�
     assert.equal(right.width, expanded ? 198 : 12)
     assert.equal(support.bookmarkRect('left',area,48,expanded).height,810)
   }
+})
+
+test('侧边书签保留拖动高度，展开和屏幕缩小时仍在可用区域内', () => {
+  const area = { x: -1440, y: 24, width: 1440, height: 900 }
+  for (const side of ['left', 'right']) {
+    assert.equal(support.bookmarkRect(side, area, 3, false, 180).y, 180)
+    assert.equal(support.bookmarkRect(side, area, 3, true, 180).y, 180)
+    assert.equal(support.bookmarkRect(side, area, 3, true, -200).y, area.y)
+    const bottom = support.bookmarkRect(side, area, 3, false, 2000)
+    assert.equal(bottom.y + bottom.height, area.y + area.height)
+  }
+})
+
+test('顶部收起仅在对应屏幕上沿唤出，展开后覆盖便签与顶部任务栏间隙', () => {
+  const display = { x: -1440, y: -900, width: 1440, height: 900 }
+  const rect = { x: -1000, y: -860, width: 328, height: 324 }
+  assert.equal(support.topDockHit({ x: -900, y: -900 }, rect, display, false), true)
+  assert.equal(support.topDockHit({ x: -900, y: -897 }, rect, display, false), false)
+  assert.equal(support.topDockHit({ x: -1100, y: -900 }, rect, display, false), false)
+  assert.equal(support.topDockHit({ x: -900, y: -880 }, rect, display, true), true)
+  assert.equal(support.topDockHit({ x: -900, y: -700 }, rect, display, true), true)
+  assert.equal(support.topDockHit({ x: -900, y: -536 }, rect, display, true), false)
 })
 
 test('Markdown 读取中文相对图片，并跳过目录外、丢失及远程图片', t => {

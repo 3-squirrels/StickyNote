@@ -76,7 +76,15 @@ function fit(rect, area, minWidth = 260, minHeight = 200) {
 function sideAt(rect, area, tolerance) {
   if (rect.x <= area.x + tolerance) return 'left'
   if (rect.x + rect.width >= area.x + area.width - tolerance) return 'right'
+  if (rect.y <= area.y + tolerance) return 'top'
   return null
+}
+
+function topDockHit(point, rect, display, expanded) {
+  if (point.x < rect.x || point.x >= rect.x + rect.width) return false
+  return expanded
+    ? point.y >= display.y && point.y < rect.y + rect.height
+    : point.y >= display.y && point.y < display.y + 3
 }
 
 // Try the gaps alongside existing notes first. When the screen is full,
@@ -110,11 +118,11 @@ function placeNote(area, occupied, size, saved) {
   return best
 }
 
-function bookmarkRect(side, area, count, expanded) {
+function bookmarkRect(side, area, count, expanded, y) {
   const width = Math.min(area.width, expanded ? 198 : 12)
   const height = Math.min(Math.floor(area.height * .9), count * 40 + 8)
   return { width, height, x: side === 'left' ? area.x : area.x + area.width - width,
-    y: area.y + Math.round((area.height - height) / 2) }
+    y: clamp(y ?? area.y + (area.height - height) / 2, area.y, area.y + area.height - height) }
 }
 
 const mime = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp' }
@@ -160,4 +168,4 @@ function openMarkdown(file) {
   return { name: path.basename(file), text, images: { ...images } }
 }
 
-module.exports = { jsonStore, validStudio, validGeometry, fit, sideAt, placeNote, bookmarkRect, imageURI, openMarkdown, readBounded, imageExtensions: Object.keys(mime) }
+module.exports = { jsonStore, validStudio, validGeometry, fit, sideAt, topDockHit, placeNote, bookmarkRect, imageURI, openMarkdown, readBounded, imageExtensions: Object.keys(mime) }
