@@ -330,9 +330,10 @@ function syncBookmarks(side) {
     win?.destroy()
     return
   }
-  // A bookmark needs only the short label. Keep images and note bodies out of this window.
-  const payload = { notes: list.map(({ id, style, title, text }) => ({
-    id, style, title: title.trim().slice(0, 80), text: text.trim().slice(0, 80)
+  // Use the same paper and typeface without sending the full note or image.
+  const payload = { notes: list.map(({ id, style, font, title, text }) => ({
+    id, style, font: font || state.settings.font,
+    title: title.trim().slice(0, 80), text: text.trim().slice(0, 80)
   })) }
   if (!win) {
     const area = positions[list[0].id] ? areaFor(positions[list[0].id]) : areaFor(anchor)

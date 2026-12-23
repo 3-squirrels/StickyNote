@@ -1,44 +1,83 @@
-/* The desktop window clips this strip to 12px until a tab is hovered. */
+/* Keep the 12px hit area and 40px pitch in sync with bookmarkRect. */
 .bookmarks-root{
   position:fixed;top:50%;transform:translateY(-50%);z-index:120;
   display:flex;flex-direction:column;align-items:flex-start;
   width:198px;max-height:100dvh;padding:4px 0;overflow:hidden auto;
   scrollbar-width:none;overscroll-behavior:contain;pointer-events:none;
-  --slide:calc(10px - 100%);
+  --slide:calc(11px - 100%);
 }
 .in-browser .bookmarks-root{max-height:90dvh}
 .bookmarks-root[data-side="left"]{left:0}
-.bookmarks-root[data-side="right"]{right:0;align-items:flex-end;--slide:calc(100% - 10px)}
+.bookmarks-root[data-side="right"]{right:0;align-items:flex-end;--slide:calc(100% - 11px)}
 .bookmark-tab{
-  --tint:#ffeb89;
   flex:none;display:flex;align-items:center;justify-content:flex-end;
-  height:40px;width:12px;padding-right:2px;overflow:clip;pointer-events:auto;
-  color:#382e22;font:500 13px/36px var(--ui);letter-spacing:.015em;
+  height:40px;width:12px;--inset:1px;padding-right:var(--inset);overflow:clip;pointer-events:auto;
+  color:#392f26;font:16px/1.3 var(--note-font,maoken,var(--ui));
 }
-.bookmark-tab[data-paper="grid"]{--tint:#d5e4a2}
-.bookmark-tab[data-paper="paw"]{--tint:#ffc5bc}
-.bookmark-tab[data-paper="tape"]{--tint:#ffd094}
-.bookmark-tab[data-paper="ticket"]{--tint:#ffdfbc}
-.bookmark-tab[data-paper="ruled"]{--tint:#fff2cb}
-.bookmark-tab[data-paper="glass"]{--tint:#ece4df}
-.bookmark-tab span{
-  flex:none;position:relative;min-width:58px;max-width:188px;padding:0 18px 0 12px;
-  text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  background:linear-gradient(165deg,#fff8,#fff1 86%),var(--tint);
-  box-shadow:inset 0 1px #fff9,inset 0 -1px #6141221a,0 1px 3px #492e162c;
-  border-radius:0 9px 9px 0;
+.bookmarks-root[data-side="right"] .bookmark-tab{justify-content:flex-start;padding:0 0 0 var(--inset)}
+.bookmark-tab[data-peek]{width:max-content;--inset:3px}
+.bookmark-tab:focus-visible{outline-offset:-2px;border-radius:7px}
+.bookmark-slip{
+  position:relative;flex:none;display:flex;align-items:center;
+  min-width:96px;max-width:188px;height:32px;padding:0 12px 0 28px;
+  isolation:isolate;pointer-events:none;
 }
-.bookmark-tab span:after{
-  content:"";position:absolute;right:4px;top:11px;height:14px;width:2px;
-  background:#65421855;box-shadow:1px 0 #fff8;border-radius:2px;
+.bookmark-caption{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.bookmark-tab:active .bookmark-slip{filter:brightness(.96)}
+/* Mirror the paper only. Its fastener always stays on the exposed tip. */
+.bookmarks-root[data-side="left"] .bookmark-slip{padding:0 28px 0 12px;justify-content:flex-end}
+.bookmarks-root[data-side="left"] .bookmark-stock{transform:scaleX(-1)}
+.bookmark-stock{
+  position:absolute;inset:0;z-index:-1;isolation:isolate;--alpha:1;
+  filter:drop-shadow(0 1px 1px #4f351e36);
 }
-.bookmarks-root[data-side="right"] .bookmark-tab{justify-content:flex-start;padding:0 0 0 2px}
-.bookmarks-root[data-side="right"] .bookmark-tab span{border-radius:9px 0 0 9px;padding:0 12px 0 18px}
-.bookmarks-root[data-side="right"] .bookmark-tab span:after{left:4px;right:auto}
-.bookmark-tab[data-peek]{width:max-content}
-.bookmark-tab:focus-visible{outline-offset:-3px;border-radius:10px}
-.bookmark-tab:active span{filter:brightness(.96)}
+.bookmark-stock .fastener{transform-origin:0 0;left:6px}
+.bookmark-tab[data-peek] .fastener{left:14px}
+.bookmark-stock .paper-layer{opacity:.05}
+
+/* Yellow note, curled corner and enamel pin. */
+.bookmark-stock.butter :is(.surface,.paper-layer){
+  clip-path:polygon(0 0,100% 0,100% 100%,8px 100%,0 calc(100% - 8px));
+}
+.bookmark-stock.butter .surface:after{left:0;width:9px;height:9px;transform:scaleX(-1)}
+.bookmark-stock.butter .fastener{scale:.23;top:10px}
+.bookmark-tab[data-peek] .butter .fastener{scale:.36;top:13px}
+
+/* The two tapes use the actual gingham and kraft textures from the sheets. */
+.bookmark-stock.tape .fastener{top:10px;scale:.22;rotate:-32deg}
+.bookmark-tab[data-peek] .tape .fastener{scale:.23;left:11px}
+.bookmark-stock.grid .surface{background-size:7px 7px}
+.bookmark-stock.grid .fastener{top:5px;scale:.23}
+.bookmark-tab[data-peek] .grid .fastener{scale:.29;top:8px;left:11px}
+
+/* Loose-leaf paper with a margin, punches and a steel clip. */
+.bookmark-stock.ruled .surface{
+  background:linear-gradient(90deg,transparent 10px,#de8c8da6 10px 11px,transparent 11px),
+    linear-gradient(transparent 17px,#b193784d 17px) 0 7px/100% 18px,var(--paper);
+  mask:radial-gradient(circle at 5px 5px,transparent 1.4px,#000 2px) 0 0/100% 11px;
+}
+.bookmark-stock.ruled .fastener{top:9px;scale:.3}
+.bookmark-tab[data-peek] .ruled .fastener{scale:.38}
+
+/* Perforations along the receipt and a miniature binder clip. */
+.bookmark-stock.ticket :is(.surface,.paper-layer){mask-size:6px 3px,100% calc(100% - 6px),6px 3px}
+.bookmark-stock.ticket:after{content:"";position:absolute;inset:4px auto 4px 19px;border-left:1px dashed #91765994}
+.bookmark-stock.ticket .fastener{top:14px;scale:.17}
+.bookmark-tab[data-peek] .ticket .fastener{left:10px;scale:.23}
+
+/* A single soft paw fits the exposed edge of the pink note. */
+.bookmark-stock.paw{border-radius:11px 0 0 11px}
+.bookmark-stock.paw .fastener{width:48px;scale:.21}
+.bookmark-stock.paw .fastener b{display:none}
+.bookmark-tab[data-peek] .paw .fastener{scale:.4}
+
+/* Pearl tack and the double rim of the frosted sheet. */
+.bookmark-stock.glass{border-radius:9px 0 0 9px}
+.bookmark-stock.glass .surface{background:linear-gradient(135deg,#fff 8%,#eee6dc 30%,#fffdfa 64%,#f1e8df)}
+.bookmark-stock.glass .fastener{scale:.23}
+.bookmark-tab[data-peek] .glass .fastener{scale:.36}
+
 @media(prefers-reduced-motion:no-preference){
-  .bookmark-tab[data-peek] span{animation:peek-bookmark .16s cubic-bezier(.2,.8,.3,1)}
+  .bookmark-tab[data-peek] .bookmark-slip{animation:peek-bookmark .19s cubic-bezier(.2,.86,.3,1)}
   @keyframes peek-bookmark{from{transform:translateX(var(--slide))}}
 }

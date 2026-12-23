@@ -1,4 +1,4 @@
-.sheet,.swatch { --alpha:.98;--paper:#fff9eb;--line:calc(var(--size)*1.64);--tone:#ee993d;isolation:isolate;position:relative;color:#302c28;touch-action:none }
+.sheet,.swatch { --alpha:.98;--line:calc(var(--size)*1.64);--tone:#ee993d;isolation:isolate;position:relative;color:#302c28;touch-action:none }
 .sheet {width:100%;height:288px;font:var(--size)/var(--line) var(--hand);padding:36px 28px 44px;display:flex;flex-direction:column;user-select:none;box-shadow:1px 3px 5px #3629191f,5px 13px 24px #392d2122}
 .sheet.butter,.sheet.ruled,.sheet.ticket{box-shadow:none}
 .sheet.butter:before,.sheet.ruled:before,.sheet.ticket:before{content:"";position:absolute;inset:4px 3px 6px;z-index:-3;box-shadow:2px 8px 6px #3b291c1f,4px 18px 22px #38281825;pointer-events:none}
@@ -7,6 +7,7 @@
 .surface{background:linear-gradient(152deg,#ffffff12 40%,#67420008 85%,#ffffff12),var(--paper);box-shadow:0 1px 1px #0002,inset 0 1px 1px #fff8;opacity:var(--alpha)}
 .paper-layer{background:url('./grain.png');opacity:.046;mix-blend-mode:multiply;z-index:-1}
 .butter{--paper:#fff09b}
+.tape{--paper:#fff9eb}
 .butter .surface,.butter .paper-layer{clip-path:polygon(0 0,100% 0,100% 87%,99% 91%,90% 99%,85% 100%,0 100%)}
 .butter .surface{background:linear-gradient(173deg,#fff9bd,#fff4a5 78%,#ffed8b)}
 .butter .surface:after{content:"";position:absolute;bottom:0;right:0;width:13%;height:13%;clip-path:polygon(0 100%,38% 33%,100% 0,100% 100%);background:linear-gradient(137deg,#c4ac51 21%,#fffbc2 46%,#eee08a 72%);border-top-left-radius:100%}

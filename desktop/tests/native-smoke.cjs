@@ -191,10 +191,14 @@ async function exercise(BrowserWindow) {
   }
   note.desktop = false
   note.hidden = 'right'
-  state.notes.push({ ...note, id: 'second' })
+  state.settings.font = 'maoken'
+  note.style = 'tape'
+  state.notes.push({ ...note, id: 'second', style: 'paw', font: 'xiaolai' })
   await save()
   const bar = await nextWindow('bookmarks')
   assert.equal(await js(bar, 'stickyHost.id'), 'right')
+  const tabs = await js(bar, 'stickyHost.load()')
+  assert.deepEqual(tabs.notes.map(n => [n.style, n.font]), [['tape', 'maoken'], ['paw', 'xiaolai']])
   await checkBookmark(bar, primary, 88)
   await js(bar, 'stickyHost.bookmark({expand:true})')
   if (process.platform === 'win32') assert.deepEqual(clips.get(bar), [])

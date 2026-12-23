@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react'
-import {preview} from './model'
+import {Decoration} from './Paper'
+import {face,fonts,papers,preview} from './model'
 import './bookmarks.css'
 
 export default function Bookmarks({notes,side,onOpen,onExpand}) {
@@ -30,14 +31,22 @@ export default function Bookmarks({notes,side,onOpen,onExpand}) {
     aria-label={side==='left'?'左侧收起的便签':'右侧收起的便签'} onPointerLeave={leave}>
     {notes.map(note=>{
       const label=preview(note)
+      const kind=Object.hasOwn(papers,note.style)?note.style:'butter'
+      const font=Object.hasOwn(fonts,note.font)?face(note.font):undefined
       return <button key={note.id} type="button" className="bookmark-tab"
-        data-paper={note.style} data-peek={active===note.id?'':undefined}
+        data-paper={kind} data-peek={active===note.id?'':undefined}
         aria-label={'打开便签 · '+label}
         onPointerEnter={()=>enter(note.id)}
         onFocus={e=>{if(e.target.matches(':focus-visible'))enter(note.id)}}
         onBlur={leave}
         onClick={()=>{onOpen(note);collapse()}}>
-        <span>{label}</span>
+        <span className="bookmark-slip">
+          <span className={'bookmark-stock '+kind} aria-hidden="true">
+            <span className="surface"/><span className="paper-layer"/>
+            <Decoration kind={kind}/>
+          </span>
+          <span className="bookmark-caption" style={{fontFamily:font}}>{label}</span>
+        </span>
       </button>
     })}
   </div>
