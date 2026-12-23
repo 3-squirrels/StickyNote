@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react'
+import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {createPortal} from 'react-dom'
 import {BookOpenText, GearSix, SlidersHorizontal, ArrowCounterClockwise, ArrowsOutSimple, Check, DotsThree, ImageSquare, ListChecks,
   LockKey, Minus, Monitor, Palette, Plus, PushPin, SidebarSimple, Smiley, Trash, X, TextT} from '@phosphor-icons/react'
@@ -221,6 +221,45 @@ function List({note,patch}) {
 }
 function Popup({anchor,close,children}) {
   const el=useRef()
+  const [placement,place]=useState(null)
+  useLayoutEffect(()=>{
+    if(anchor.type!=='font')return
+    const note=anchor.trigger?.closest('.mini-window')
+    const native=host&&note
+    const originalHeight=window.innerHeight
+    const panelHeight=el.current.getBoundingClientRect().height
+    const unsubscribe=native?host.subscribe(event=>{if(event.type==='popover-close')close()}):null
+    let cancelled=false
+    const position=()=>{
+      if(cancelled||!el.current||!anchor.trigger?.isConnected)return
+      const panel=el.current.getBoundingClientRect()
+      if(native)note.style.setProperty('--note-window-height',Math.max(1,Math.min(originalHeight,window.innerHeight-panelHeight-12))+'px')
+      else if(note){
+        note.style.removeProperty('--popover-lift')
+        const toolbar=anchor.trigger.closest('.tools').getBoundingClientRect()
+        const room=window.innerHeight-toolbar.bottom-18
+        const lift=Math.min(Math.max(0,panelHeight-room),Math.max(0,note.getBoundingClientRect().top-10))
+        note.style.setProperty('--popover-lift',-lift+'px')
+      }
+      const toolbar=anchor.trigger.closest('.tools')?.getBoundingClientRect()||anchor.trigger.getBoundingClientRect()
+      const top=toolbar.bottom+8
+      place({left:clamp(toolbar.left+(toolbar.width-panel.width)/2,10,Math.max(10,window.innerWidth-panel.width-10)),
+        top,maxHeight:Math.max(0,window.innerHeight-top-10)})
+    }
+    if(native){
+      note.style.setProperty('--note-window-height',originalHeight+'px')
+      host.popover(panelHeight+12).then(position).catch(close)
+    }else position()
+    window.addEventListener('resize',position)
+    return ()=>{
+      cancelled=true
+      unsubscribe?.()
+      window.removeEventListener('resize',position)
+      note?.style.removeProperty('--note-window-height')
+      note?.style.removeProperty('--popover-lift')
+      if(native)host.popover(0)
+    }
+  },[anchor,close])
   useEffect(()=>{
     const dismiss=e=>{if(!el.current?.contains(e.target)) close()}
     const key=e=>{if(e.key==='Escape') close()}
@@ -232,7 +271,8 @@ function Popup({anchor,close,children}) {
     }
   },[close])
   const height=anchor.type==='font'?162:375
-  const style={left:clamp(anchor.x-146,10,Math.max(10,window.innerWidth-302)),top:clamp(anchor.y+10,10,Math.max(10,window.innerHeight-height))}
+  const style=anchor.type==='font'?(placement||{left:10,top:0,visibility:'hidden'}):
+    {left:clamp(anchor.x-146,10,Math.max(10,window.innerWidth-302)),top:clamp(anchor.y+10,10,Math.max(10,window.innerHeight-height))}
   return createPortal(<div ref={el} className="paper-pop frost" style={style} onPointerDown={e=>e.stopPropagation()}>{children}</div>,document.body)
 }
 export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
@@ -246,7 +286,7 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
   const locked=n.locked
   const toggleLock=()=>patch({locked:!locked})
   const close=useCallback(()=>{show(null);previewPaper(null)},[])
-  const menu=type=>e=>{e.preventDefault();show({x:e.clientX,y:e.clientY,type})}
+  const menu=type=>e=>{e.preventDefault();show({x:e.clientX,y:e.clientY,type,trigger:e.currentTarget})}
   useEffect(()=>{
     if(focus) (sheet.current.querySelector('textarea,.paper-list input')||title.current)?.focus()
   },[focus])

@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('stickyHost', {
   update: invoke('update'),
   layout: invoke('layout'),
   gesture: invoke('gesture'),
+  popover: invoke('popover'),
   bookmark: invoke('bookmark'),
   window: invoke('window'),
   remind: invoke('remind'),
