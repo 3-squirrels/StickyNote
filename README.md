@@ -16,11 +16,30 @@ npm run preview
 
 开发预览从源码启动，支持热更新，数据单独保存在 `%LOCALAPPDATA%\StickyNote Studio Preview`。关闭小窗即可退出预览。要使用常规配置，运行 `npm start`。
 
-运行 `npm test` 检查数据和提醒规则，`node tests/native-smoke.cjs` 测试独立窗口。运行 `npm run package` 后，打开 `desktop/release/StickyNote-win32-x64/StickyNote.exe`。复制到其他电脑时需保留整个输出文件夹。
+运行 `npm test` 检查数据、提醒和更新规则，`node tests/native-smoke.cjs` 测试独立窗口。运行 `npm run package` 可生成便携版 `desktop/release/StickyNote-win32-x64/StickyNote.exe`。复制到其他电脑时需保留整个输出文件夹。
 
 新版数据位于 `%APPDATA%\StickyNote Studio`。旧版按页导入标题与正文副本，原有数据保持原样，图片和富文本格式暂不迁移。两个版本共用新建快捷键 `Ctrl+Alt+N`，同时运行时可能冲突。关闭主窗口后提醒在托盘运行，完全退出后暂停。语音入口聚焦日程标题，需使用微信输入法的语音快捷键。
 
 内置手写字体的来源见[需求文档](docs/每日计划需求.md)，版权声明和许可随附在 `desktop/public/fonts/`。示例图片取自 Unsplash 的[海边列车](https://unsplash.com/photos/a-green-train-traveling-down-tracks-next-to-the-ocean-rYF-prmrzws)、[山湖](https://unsplash.com/photos/calm-lake-reflecting-misty-mountains-and-cloudy-sky-gTQ8U8NbDEc)和[雪山倒影](https://unsplash.com/photos/mountains-and-a-lake-reflect-into-the-water-kAka4DXUvDw)。
+
+## Windows 安装版与更新
+
+首次发布后，从 [GitHub Releases](https://github.com/3-squirrels/StickyNote/releases/latest) 下载 `StickyNote-Setup-版本号.exe`，退出正在运行的旧版再安装。便携版用户需要手动安装一次，已有 Studio 数据仍从 `%APPDATA%\StickyNote Studio` 读取。开发预览和便携版不检查更新。
+
+安装版在启动约 10 秒后检查一次，运行期间每 12 小时检查一次。也可从「便签设置 → … → 检查更新」或托盘菜单手动检查。检查使用公开仓库，无需登录 GitHub，便签内容留在本机。
+
+- 选择「稍后再说」会关闭提醒。选择「立即更新」才会下载，校验并保存成功后自动安装和重启。
+- 下载中选择「稍后安装」可继续编辑。同一次运行中，再次点「检查更新」即可查看进度或重启更新。正常退出不会自动安装。
+- 有未提交的日程或设置时，先保存或取消编辑。保存失败会暂停安装。网络不可用时仍可离线使用。
+
+### 维护者发布流程
+
+1. 首版使用 `desktop/package.json` 的版本号。后续在 `desktop` 目录运行 `npm version patch --no-git-tag-version`，将版本和锁文件随改动一起合入 `main`。请保留原有的应用 ID、产品名和数据目录。
+2. 在 GitHub Actions 选择 **Draft Windows release**，从 `main` 手动运行。工作流运行测试、构建 Windows x64 安装版并验证清单，只创建 `v版本号` 草稿。普通推送不触发发布。若只需本地构建，在 `desktop` 运行 `npm run dist:win`，输出到 `desktop/release/`，不会上传文件。
+3. 核对草稿里的安装包、同名 `.exe.blockmap` 和 `latest.yml`，试装并填写更新说明。确认后发布为最新正式版。请勿单独重命名附件，或将不含更新清单的旧版设为 Latest。
+4. 分发前用上一版安装程序实测升级，确认重启后版本、便签、日程、笔记、设置和窗口位置。首次联调可在单独的公开测试仓库中配置相同的发布流程，用两个递增版本验证。
+
+当前工作流未配置 Windows 代码签名证书。清单中的 SHA-512 用于校验下载文件，无法证明发布者身份。公开分发前建议配置代码签名，并限制仓库的发布权限。
 
 ## 原版能做什么
 

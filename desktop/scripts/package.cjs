@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, '..')
 const out = path.join(root, 'release')
 
 async function build() {
-  // Vite has bundled the renderer. The main process uses only Electron and Node.
+  // The portable build has no update feed and never loads electron-updater.
   // Stage just these files so no working copies, tests or local profiles ship.
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'stickynote-package-'))
   try {

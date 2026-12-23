@@ -4,6 +4,7 @@ const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { isDeepStrictEqual } = require('node:util')
 const { jsonStore, validStudio, validGeometry, fit, sideAt, imageURI, openMarkdown, readBounded, imageExtensions } = require('./support.cjs')
+const { createUpdates } = require('./updates.cjs')
 
 const name = 'StickyNote Studio'
 const dist = path.join(__dirname, '../dist')
@@ -29,13 +30,15 @@ const store = jsonStore(path.join(root, 'studio.json'), validStudio)
 const geometry = jsonStore(path.join(root, 'windows.json'), validGeometry)
 const windows = new Map()
 const notes = new Map()
-let main, edge, reminder, state, positions, tray
+const pendingEdits = new Map()
+let main, edge, reminder, state, positions, tray, updates
 let quitting = false
 let allowAutoOpen = true
 let geometryTimer
 let saveTimer
 let dirty = false
 let failed = false
+let rejectedSave = false
 const layouts = {
   mini: { width: 328, height: 324 },
   panel: { width: 434, height: 552 },
@@ -85,7 +88,11 @@ function flushStudio() {
 }
 
 function acceptState(next) {
-  if (!validStudio(next)) return false
+  rejectedSave = !validStudio(next)
+  if (rejectedSave) return false
+  for (const [source, { id, seq }] of pendingEdits) {
+    if (next.acks?.[id]?.[source] >= seq) pendingEdits.delete(source)
+  }
   state = next
   dirty = true
   if (!saveTimer) saveTimer = setTimeout(flushStudio, 220)
@@ -148,7 +155,13 @@ const payloadFor = fields => ({ ...fields, settings: state.settings, acks: state
 function writeGeometry() {
   clearTimeout(geometryTimer)
   geometryTimer = null
-  try { geometry.write(positions) } catch (error) { console.error('保存窗口位置失败', error) }
+  try {
+    geometry.write(positions)
+    return true
+  } catch (error) {
+    console.error('保存窗口位置失败', error)
+    return false
+  }
 }
 
 function remember(id, rect) {
@@ -360,6 +373,33 @@ function showReminder(due) {
   return true
 }
 
+function setupUpdates() {
+  const installed = app.isPackaged && !isolated && process.platform === 'win32' &&
+    fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))
+  updates = createUpdates({
+    current: app.getVersion(),
+    updater: installed ? require('electron-updater').autoUpdater : null,
+    // A floating editor may still be waiting for its last change to reach
+    // the main renderer's snapshot when the download finishes.
+    prepareInstall: () => !!state && !rejectedSave && !pendingEdits.size && flushStudio() && writeGeometry(),
+    notify(data) {
+      emit(main, { type: 'update-status', data })
+      if (data.phase === 'available' && data.visible && tray && (!main.isVisible() || main.isMinimized())) {
+        tray.displayBalloon({
+          title: 'StickyNote 有新版本',
+          content: '点击查看 v' + data.version + '，可选择立即更新或稍后再说。'
+        })
+      }
+    }
+  })
+  if (installed) {
+    main.once('ready-to-show', () => {
+      setTimeout(() => updates.check(), 10000).unref()
+      setInterval(() => updates.check(), 12 * 60 * 60 * 1000).unref()
+    })
+  }
+}
+
 function setupTray() {
   const newNote = () => emit(main, { type: 'new-note', desktop: true })
   tray = new Tray(icon)
@@ -372,9 +412,11 @@ function setupTray() {
       click: () => showEdge(side, pointerArea(), true)
     })),
     { type: 'separator' },
+    { label: '检查更新', click: () => { show(main); updates.command('check') } },
     { label: '退出', click: () => app.quit() }
   ]))
   tray.on('double-click', () => show(main))
+  tray.on('balloon-click', () => show(main))
   globalShortcut.register('CommandOrControl+Alt+N', newNote)
 }
 
@@ -417,6 +459,7 @@ function setupIPC() {
   })
   ipc('load', record => record.role === 'main' ? state : record.payload)
   ipc('save', (_, next) => acceptState(next), true)
+  ipc('update', (_, action) => updates.command(action), true)
   ipc('layout', (_, next) => setLayout(next), true)
   ipc('window', ({ win, role }, command) => {
     switch (command) {
@@ -430,7 +473,7 @@ function setupIPC() {
     }
   })
   ipc('send', (record, action) => {
-    if (!action || typeof action.type !== 'string' || action.type === 'sync') return
+    if (!action || typeof action.type !== 'string' || ['sync', 'update-status'].includes(action.type)) return
     if (action.type === 'hold-edge' && record.role === 'edge') {
       record.holding = !!action.hold
       lastInside = Date.now()
@@ -447,6 +490,9 @@ function setupIPC() {
     }
     if (action.type === 'focus-task') show(main)
     if (action.type === 'patch-note' && record.role === 'note' && action.id !== record.id) return
+    if (action.type === 'patch-note' && action.source && Number.isInteger(action.seq)) {
+      pendingEdits.set(action.source, { id: action.id, seq: action.seq })
+    }
     emit(main, action)
   })
   ipc('remind', (_, due) => showReminder(due), true)
@@ -519,6 +565,7 @@ function start() {
   anchor = initialMini()
   main = spawn('main', '', null, anchor, true)
   main.setBounds(anchor)
+  setupUpdates()
   attachMainDrag()
   main.on('close', event => {
     if (!quitting && (tray || headless)) {

@@ -11,6 +11,7 @@ const Notebook=React.lazy(()=>import('./Notebook'))
 import './app.css'
 import {Mini,PanelBar,SmallButton} from './Mini'
 import Settings from './Settings'
+import UpdateDialog from './UpdateDialog'
 
 function Drawer({notes,settings,patch,close,side,auto}) {
   const [open,setOpen]=useState()
@@ -247,6 +248,7 @@ function App({data}) {
     poll()
     const t=setInterval(poll,2500)
     function key(e) {
+      if(document.querySelector('.update-dialog[open]'))return
       if(e.key==='Escape'&&!document.querySelector('dialog[open]')){close();drawer(null);remind(null)}
       if(e.ctrlKey&&!e.altKey&&e.key.toLowerCase()==='n'){e.preventDefault();create()}
       if(e.ctrlKey&&e.key.toLowerCase()==='f'){e.preventDefault();open('search')}
@@ -312,6 +314,7 @@ function App({data}) {
       </section>
     </div>}
     {cat&&<div className="cat"><CatReminder {...cat} onClose={()=>remind(null)} onOpen={openTask}/></div>}
+    {host?.update&&<UpdateDialog/>}
     {error?<div className="toast">保存失败，内容暂留在窗口中 <button onClick={()=>save(state)}>重试</button></div>:
       toast&&<div className="toast">{toast}{history.current&&<button onClick={()=>{history.current();flash(null)}}>撤销</button>}</div>}
   </main>

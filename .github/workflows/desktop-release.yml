@@ -1,0 +1,93 @@
+name: Draft Windows release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: desktop-release
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    outputs:
+      version: ${{ steps.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist:win
+      - name: Verify installer and updater metadata
+        id: verify
+        shell: bash
+        run: |
+          node --input-type=commonjs <<'NODE'
+          const assert = require('node:assert/strict')
+          const fs = require('node:fs')
+          const { createHash } = require('node:crypto')
+          const { version } = require('./package.json')
+          assert.match(version, /^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/)
+          const name = `StickyNote-Setup-${version}.exe`
+          const installer = fs.readFileSync(`release/${name}`)
+          assert.ok(installer.length && fs.statSync(`release/${name}.blockmap`).size)
+          const sha512 = createHash('sha512').update(installer).digest('base64')
+          const yaml = require('js-yaml')
+          const feed = yaml.load(fs.readFileSync('release/win-unpacked/resources/app-update.yml', 'utf8'))
+          assert.equal(feed.provider, 'github')
+          assert.equal(`${feed.owner}/${feed.repo}`.toLowerCase(), process.env.GITHUB_REPOSITORY.toLowerCase())
+          assert.ok(!feed.private && !feed.token)
+          const manifest = yaml.load(fs.readFileSync('release/latest.yml', 'utf8'))
+          assert.equal(manifest.version, version)
+          assert.equal(manifest.files.length, 1)
+          assert.equal(manifest.files[0].url, name)
+          assert.equal(manifest.files[0].size, installer.length)
+          assert.equal(manifest.files[0].sha512, sha512)
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`)
+          NODE
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-update
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            desktop/release/StickyNote-Setup-${{ steps.verify.outputs.version }}.exe
+            desktop/release/StickyNote-Setup-${{ steps.verify.outputs.version }}.exe.blockmap
+            desktop/release/latest.yml
+
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-update
+      - name: Create a draft for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        shell: bash
+        run: |
+          tag="v$VERSION"
+          releases=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name')
+          refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if grep -Fxq "$tag" <<< "$releases" || grep -Fxq "refs/tags/$tag" <<< "$refs"; then
+            echo "::error::A release, draft or tag already exists for $tag"
+            exit 1
+          fi
+          exe="StickyNote-Setup-$VERSION.exe"
+          gh release create "$tag" --draft --target "$GITHUB_SHA" \
+            --title "StickyNote Studio $tag" --generate-notes \
+            "$exe" "$exe.blockmap" latest.yml
