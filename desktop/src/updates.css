@@ -1,0 +1,27 @@
+.update-dialog {
+  width: min(292px, calc(100vw - 30px));
+  padding: 18px;
+  border: 1px solid white;
+  border-radius: 21px;
+  color: var(--ink);
+  background: radial-gradient(ellipse at 6% 0%, #fff2b6, transparent 44%), linear-gradient(150deg, #fffefd, #fbf5f2);
+  box-shadow: 0 8px 22px #44311a20, 0 2px 5px #44311a0d;
+  user-select: none;
+  -webkit-app-region: no-drag;
+}
+.update-dialog::backdrop { background: #39261a21; backdrop-filter: blur(4px) }
+.mode-mini .update-dialog::backdrop { background: transparent; backdrop-filter: blur(6px) }
+.update-dialog header, .update-version, .update-actions, .update-progress { display: flex; align-items: center; gap: 10px }
+.update-sticker { width: 49px; height: 49px; flex: none; transform: rotate(-9deg) }
+.update-dialog h2 { font-size: 17px; line-height: 1.4; font-weight: 600 }
+.update-version, .update-progress { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums }
+.update-version { margin-top: 4px; gap: 6px }
+.update-version strong { color: var(--ink); background: #fff193; padding: 1px 7px; border-radius: 7px; font-weight: 600 }
+.update-dialog p { margin: 13px 1px 0; color: #514942; font-size: 13px; line-height: 1.65; text-wrap: pretty }
+.update-progress { margin-top: 10px }
+.update-progress progress { height: 5px; flex: 1; appearance: none }
+.update-progress progress::-webkit-progress-bar { background: #ede7e0; border-radius: 6px }
+.update-progress progress::-webkit-progress-value { background: var(--ink); border-radius: 6px }
+.update-actions { margin-top: 16px }
+.update-actions button { height: 36px; flex: 1; font-size: 13px; font-weight: 500 }
+.update-actions .primary { flex: 1.45 }

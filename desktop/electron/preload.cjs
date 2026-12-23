@@ -47,6 +47,7 @@ contextBridge.exposeInMainWorld('stickyHost', {
   id: argument('--sticky-id='),
   load: invoke('load'),
   save: invoke('save'),
+  update: invoke('update'),
   layout: invoke('layout'),
   window: invoke('window'),
   remind: invoke('remind'),

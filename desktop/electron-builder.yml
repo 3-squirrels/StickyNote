@@ -1,0 +1,19 @@
+appId: com.threesquirrels.stickynote.studio
+directories:
+  output: release
+files:
+  - dist/**/*
+  - electron/**/*.cjs
+win:
+  icon: public/app.ico
+  target: nsis
+nsis:
+  artifactName: StickyNote-Setup-${version}.${ext}
+  oneClick: true
+  perMachine: false
+  deleteAppDataOnUninstall: false
+publish:
+  provider: github
+  owner: 3-squirrels
+  repo: StickyNote
+  releaseType: draft

@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react'
-import {Archive,ArrowCounterClockwise,CaretLeft,CaretRight,Check,CloudArrowDown,
+import {Archive,ArrowCounterClockwise,ArrowsClockwise,CaretLeft,CaretRight,Check,CloudArrowDown,
   DotsThree,DropHalfBottom,Play,TextAa,TextT,X} from '@phosphor-icons/react'
 import {Sticker} from './Doodles'
 import {Decoration,host,Icon} from './Paper'
@@ -113,7 +113,8 @@ export default function Settings({settings,apply,close,demo,reset,legacy,small})
   function set(patch){edit(d=>({...d,...patch}))}
   function restore(){set({font:defaults.font,size:defaults.size});show(null)}
   function dismiss(){if(sub)show(null);else close()}
-  return <div className="preferences" onKeyDown={e=>{
+  const changed=Object.keys(draft).some(key=>draft[key]!==settings[key])
+  return <div className="preferences" data-changed={changed} onKeyDown={e=>{
     if(e.key==='Escape'&&sub){e.stopPropagation();show(null)}
   }}>
     <div className="pref-head" inert={sub?'':undefined}>
@@ -142,6 +143,7 @@ export default function Settings({settings,apply,close,demo,reset,legacy,small})
     </div>
     {sub&&<div className="pref-cover" ref={chooser} onPointerDown={e=>{if(e.target===e.currentTarget)show(null)}}>
       {sub==='more'?<div className="pref-more menu-list">
+        {host?.update&&<button onClick={()=>{show(null);host.update('check')}}><ArrowsClockwise/>检查更新</button>}
         <button onClick={restore}><ArrowCounterClockwise/>恢复默认字体</button>
         {host&&<button onClick={()=>{show(null);legacy()}}><CloudArrowDown/>导入旧版便签</button>}
         {reset&&<button onClick={reset}><Archive/>收起未编辑的示例便签</button>}
