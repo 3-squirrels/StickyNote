@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {changeNote, initial, isVisible, legacyNotes, newNote, normalizeDesktop, papers, placeSticker, prepareStudio, sticker, toggleList} from '../src/model.js'
+import {changeNote, cleanPhrases, initial, isVisible, legacyNotes, newNote, normalizeDesktop, papers, placeSticker, prepareStudio, sticker, toggleList} from '../src/model.js'
 
 test('首次启动只有一张可移动的空白便签',()=>{
   const state=prepareStudio(null)
@@ -15,6 +15,26 @@ test('首次启动只有一张可移动的空白便签',()=>{
   assert.deepEqual(state.books,[])
   assert.deepEqual(state.planner,{events:[],tasks:[]})
   assert.equal(normalizeDesktop(state),state)
+})
+
+test('喜欢的话按原顺序保留换行，忽略空白和无效项',()=>{
+  const lines=['第一行\n第二行','  ',null,'\n','  保留缩进',{},'最后一句']
+  assert.deepEqual(cleanPhrases(lines),['第一行\n第二行','  保留缩进','最后一句'])
+  assert.deepEqual(cleanPhrases('旧设置'),[])
+  assert.deepEqual(cleanPhrases(undefined),[])
+})
+
+test('旧设置不写入示例语句，重开后记住喜欢的话、暂停状态和默认纸',()=>{
+  const state=initial()
+  assert.equal(prepareStudio(state).settings.phrases,undefined)
+  const settings={...state.settings,paper:'ticket',phrases:['第一句','第二句\n换行'],autoPreview:false}
+  const restored=prepareStudio(JSON.parse(JSON.stringify({...state,settings})))
+  assert.deepEqual(restored.settings,settings)
+  assert.deepEqual(restored.notes,state.notes)
+  assert.equal(prepareStudio(restored).settings,restored.settings)
+  const old={...settings,phrases:[42,'\n','还在']}
+  assert.deepEqual(prepareStudio({...state,settings:old}).settings,{...settings,phrases:['还在']})
+  assert.equal(old.phrases.length,3)
 })
 
 test('提醒角色默认用橘子糖，兼容旧设置，保留已选的小豆泥和动效开关',()=>{

@@ -12,6 +12,9 @@ export const fonts = {
 export const face = id => id === 'system' ? 'var(--ui)' : id + ', "KaiTi", var(--ui)'
 export const reminderCharacters = {orange:'橘子糖',bean:'小豆泥'}
 export const defaults = {paper:'butter',font:'maoken',size:26,opacity:95,animate:true,character:'orange'}
+export function cleanPhrases(lines) {
+  return Array.isArray(lines) ? lines.filter(line=>typeof line==='string' && line.trim()) : []
+}
 export const uid = () => crypto.randomUUID()
 export const preview = n => n.title.trim() || n.text.trim().split('\n')[0] || '空白便签'
 export function sticker(type,x=84,y=82,size=76,angle=10) {
@@ -74,6 +77,10 @@ export function prepareStudio(data) {
   const front=kept.find(n=>n.id===data.front && shown(n)) || kept.find(shown)
   const notes=kept.map(n=>migrateNote(n,front))
   let settings=data.settings || {...defaults}
+  if('phrases' in settings) {
+    const phrases=cleanPhrases(settings.phrases)
+    if(!Array.isArray(settings.phrases)||phrases.length!==settings.phrases.length) settings={...settings,phrases}
+  }
   if(!Object.hasOwn(reminderCharacters,settings.character)) settings={...settings,character:defaults.character}
   if(Object.hasOwn(settings,'wall')) {
     const {wall,...current}=settings
