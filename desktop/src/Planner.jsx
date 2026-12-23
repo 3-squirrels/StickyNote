@@ -7,6 +7,7 @@ import {
   dateKey, emptyPlanner, getFollowersAtRisk, localDay, reminderAt, removeItem,
   saveItem, scheduledAt, toggleTask,
 } from './plannerModel.js'
+import WeekPicker from './WeekPicker.jsx'
 import './planner.css'
 
 const weekdays = ['日', '一', '二', '三', '四', '五', '六']
@@ -107,6 +108,7 @@ function ItemEditor({ value, kind, initial, onCancel, onSave }) {
   const dialog = useRef(null)
   const titleInput = useRef(null)
   const isTask = kind === 'task'
+  const [calendar, setCalendar] = useState(!isTask && !initial.id)
   const source = isTask && value.events.find(e => e.id === draft.eventId)
   const label = isTask ? '待办' : '日程'
   const when = reminderAt(draft)
@@ -147,11 +149,15 @@ function ItemEditor({ value, kind, initial, onCancel, onSave }) {
   }
 
   return (
-    <dialog ref={dialog} className="sp-editor" aria-labelledby="sp-editor-heading"
+    <dialog ref={dialog} className={'sp-editor' + (calendar && !deleting ? ' sp-calendar-editor' : '')} aria-labelledby="sp-editor-heading"
       onCancel={e => { e.preventDefault(); deleting ? setDeleting(false) : onCancel() }}>
       <form onSubmit={submit}>
         <header>
           <h2 id="sp-editor-heading">{deleting ? '删除' : initial.id ? '编辑' : '添加'}{label}</h2>
+          {!isTask && !deleting && <button type="button" className="sp-time-mode" onClick={() => {
+            if (!draft.date) update({ date: initial.date })
+            setCalendar(!calendar)
+          }}>{calendar ? <Clock size={15}/> : <CalendarBlank size={15}/>}{calendar ? '手动选时' : '日历选时'}</button>}
           <IconButton icon={X} label="关闭" onClick={onCancel} />
         </header>
         {deleting ? (
@@ -186,21 +192,27 @@ function ItemEditor({ value, kind, initial, onCancel, onSave }) {
                 </label>
               </div>
             )}
-            <div className="sp-when">
+            {calendar ? <WeekPicker draft={draft} events={value.events} onChange={update}
+              onPicked={() => titleInput.current?.focus({preventScroll:true})}/> :
+            <div className={'sp-when' + (!isTask ? ' sp-event-time' : '')}>
               <label>日期
                 <input type="date" aria-label="日期" min="1000-01-01" max="9999-12-31" required
                   value={draft.date} onChange={e => update({ date: e.target.value, follow: false })} />
               </label>
               <div>
                 <div className="sp-time-label">
-                  <label htmlFor="sp-time">时间（可选）</label>
+                  <label htmlFor="sp-time">{isTask ? '时间（可选）' : '开始时间'}</label>
                   {draft.time && <button type="button" aria-label="清除时间"
-                    onClick={() => update({ time: '', follow: false, minutes: 0 })}>清除</button>}
+                    onClick={() => update({ time: '', endTime: '', follow: false, minutes: 0 })}>清除</button>}
                 </div>
                 <input id="sp-time" type="time" aria-label="时间" value={draft.time}
-                  onChange={e => update({ time: e.target.value, follow: false })} />
+                  onChange={e => update({ time: e.target.value, endTime: e.target.value ? draft.endTime : '', follow: false })} />
               </div>
-            </div>
+              {!isTask && <label>结束时间{draft.endTime === '24:00' ? '（次日）' : '（可选）'}
+                <input type="time" aria-label="结束时间" value={draft.endTime === '24:00' ? '00:00' : draft.endTime || ''}
+                  disabled={!draft.time} onChange={e => update({ endTime: e.target.value === '00:00' ? '24:00' : e.target.value })}/>
+              </label>}
+            </div>}
             {isTask && (
               <fieldset className="sp-remind">
                 <legend>提前提醒</legend>
@@ -346,7 +358,7 @@ export default function Planner({ value = emptyPlanner(), onChange, focusTaskId,
             </div>
             {events.map(item => (
               <div key={item.id} className="sp-event">
-                <time>{item.time || '待定'}</time>
+                <time>{item.time || '待定'}{item.endTime && <span>{item.endTime}</span>}</time>
                 <i />
                 <button type="button" className="sp-title" onClick={() => edit('event', item)}>
                   <span>{item.title}</span>

@@ -1,12 +1,48 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  dateKey, emptyPlanner, localDay, pollReminders, reminderAt, removeItem, saveItem, toggleTask,
+  clockMinutes, dateKey, emptyPlanner, localDay, pollReminders, reminderAt, removeItem, saveItem,
+  selectTimeRange, toggleTask, weekOf,
 } from '../src/plannerModel.js'
 
 const date = '2026-12-23'
 const at = time => new Date(date + 'T' + time + ':00')
 const now = at('13:00')
+
+test('周历从周一开始，可跨月跨年', () => {
+  const days = weekOf('2027-01-03')
+  assert.equal(days.length, 7)
+  assert.equal(days[0], '2026-12-28')
+  assert.equal(days.at(-1), '2027-01-03')
+  assert.equal(weekOf('2027-01-04')[0], '2027-01-04')
+})
+
+test('向上或向下拖动按十五分钟选择时段，单击默认半小时', () => {
+  const start = clockMinutes('09:13')
+  const end = clockMinutes('10:31')
+  const range = { time: '09:15', endTime: '10:30' }
+  assert.deepEqual(selectTimeRange(start, end), range)
+  assert.deepEqual(selectTimeRange(end, start), range)
+  assert.deepEqual(selectTimeRange(start), { time: '09:15', endTime: '09:45' })
+  assert.deepEqual(selectTimeRange(-15, 15), { time: '00:00', endTime: '00:15' })
+  assert.deepEqual(selectTimeRange(1439, 1456), { time: '23:45', endTime: '24:00' })
+  const event = saveItem(emptyPlanner(),'event',{ date, title: 'A', ...range },now).events[0]
+  assert.equal(event.endTime, range.endTime)
+})
+
+test('结束时间可留空，也可精确到分钟，仅修改结束时间不会重置关联提醒', () => {
+  const plan = meeting()
+  const initial = plan.events[0]
+  assert.equal(initial.endTime, undefined)
+  const precise = saveItem(plan,'event',{ ...initial, endTime: '16:13' },now)
+  assert.equal(precise.events[0].endTime,'16:13')
+  assert.deepEqual(precise.tasks, plan.tasks)
+  for (const endTime of ['14:30', '15:00', '24:01', '23:60']) {
+    assert.throws(() => saveItem(plan,'event',{ ...initial, endTime },now), /结束时间/)
+  }
+  assert.throws(() => saveItem(plan,'event',{ ...initial, time: '', endTime: '16:00' },now), /开始时间/)
+  assert.equal(saveItem(plan,'event',{ ...initial, endTime: '24:00' },now).events[0].endTime, '24:00')
+})
 
 function meeting() {
   let plan = saveItem(emptyPlanner(), 'event', { title: '设计评审', date, time: '15:00' }, now)

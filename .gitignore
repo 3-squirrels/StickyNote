@@ -7,3 +7,6 @@ __pycache__/
 *.pyc
 debug.log
 *.spec
+studio.json*
+windows.json*
+data.json

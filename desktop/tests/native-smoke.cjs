@@ -69,12 +69,19 @@ async function exercise(BrowserWindow) {
   }
   const area = require('electron').screen.getPrimaryDisplay().workArea
   const layout = value => js(main, 'stickyHost.layout(' + JSON.stringify(value) + ')')
+  const drag = async (win, kind, dx, dy) => {
+    await js(win, 'stickyHost.gesture(' + JSON.stringify({ action: kind, x: 350, y: 300 }) + ')')
+    await js(win, 'stickyHost.gesture(' + JSON.stringify({ action: 'end', x: 350 + dx, y: 300 + dy }) + ')')
+  }
   const mini = main.getBounds()
   assert.deepEqual(mini, { x: area.x + area.width - 356, y: area.y + 28, width: 328, height: 324 })
   assert.equal(main.isResizable(), false)
   assert.equal(await layout({ mode: 'mini', id: 'mini-note', locked: true, top: true }), true)
   assert.equal(main.isMovable(), false)
   assert.equal(main.isAlwaysOnTop(), true)
+  await drag(main, 'resize', 100, 50)
+  await drag(main, 'move', -120, 24)
+  assert.deepEqual(main.getBounds(), mini)
   assert.equal(await layout({ mode: 'panel' }), true)
   const panel = main.getBounds()
   // At 125% scaling a 434 DIP panel spans 542.5 physical pixels.
@@ -99,6 +106,16 @@ async function exercise(BrowserWindow) {
   main.emit('moved')
   assert.deepEqual(await action(), { type: 'patch-note', id: 'mini-note', patch: { hidden: 'left' } })
   assert.deepEqual(main.getBounds(), mini)
+  await drag(main, 'move', -80, 20)
+  await drag(main, 'resize', 40, 20)
+  const resized = { ...mini, x: mini.x - 80, y: mini.y + 20, width: 368, height: 344 }
+  assert.deepEqual(main.getBounds(), resized)
+  await layout({ mode: 'panel', id: 'mini-note' })
+  await layout({ mode: 'mini', id: 'mini-note' })
+  assert.deepEqual(main.getBounds(), resized)
+  await drag(main, 'move', area.x + area.width - resized.x - resized.width, 0)
+  assert.deepEqual(await action(), { type: 'patch-note', id: 'mini-note', patch: { hidden: 'right' } })
+  assert.deepEqual(main.getBounds(), resized)
   assert.equal(await js(main, 'stickyHost.load()'), null)
   const note = { id: 'ab +?', title: 'demo', text: 'hello', desktop: true, locked: false, stickers: [] }
   const state = {
@@ -109,7 +126,11 @@ async function exercise(BrowserWindow) {
   assert.equal(await js(main, 'stickyHost.save({})'), false)
   assert.equal(await save(), true)
   const win = await nextWindow('note')
-  assert.deepEqual(win.getSize(), [320, 304])
+  assert.deepEqual(win.getSize(), [328, 324])
+  const rect = win.getBounds()
+  assert.ok(rect.x + rect.width <= resized.x || rect.y >= resized.y + resized.height)
+  await drag(win, 'resize', 20, 40)
+  assert.deepEqual(win.getSize(), [348, 364])
   await assert.rejects(js(win, 'stickyHost.layout({mode:"wall"})'))
   await assert.rejects(js(win, 'stickyHost.update("install")'))
   await js(win, 'stickyHost.send({type:"update-status",data:{phase:"available"}})')
@@ -128,9 +149,27 @@ async function exercise(BrowserWindow) {
   assert.equal(win.isResizable(), false)
   assert.equal(win.isAlwaysOnTop(), true)
   await js(win, 'stickyHost.window("close")')
-  assert.deepEqual(await action(), { type: 'patch-note', id: note.id, patch: { desktop: false } })
+  assert.deepEqual(await action(), { type: 'patch-note', id: note.id, patch: { desktop: false, wallOnly: true } })
   note.desktop = false
   assert.equal(await save(), true)
+  assert.equal(all().length, 1)
+
+  note.hidden = 'right'
+  state.notes.push({ ...note, id: 'second' })
+  await save()
+  const bar = await nextWindow('bookmarks')
+  assert.equal(await js(bar, 'stickyHost.id'), 'right')
+  assert.deepEqual(bar.getSize(), [12, 88])
+  await js(bar, 'stickyHost.bookmark({expand:true})')
+  assert.ok(Math.abs(bar.getSize()[0] - 198) <= 1)
+  assert.equal(bar.getBounds().x + bar.getSize()[0], area.x + area.width)
+  await js(bar, 'stickyHost.bookmark({open:"second"})')
+  assert.deepEqual(await action(), { type: 'restore-note', id: 'second' })
+  state.notes.pop()
+  await save()
+  assert.deepEqual(bar.getSize(), [12, 48])
+  note.hidden = null
+  await save()
   assert.equal(all().length, 1)
 
   assert.equal(await js(main, 'stickyHost.remind([{id:3}])'), true)

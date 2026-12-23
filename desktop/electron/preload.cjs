@@ -32,16 +32,6 @@ if (role === 'main' || role === 'note') {
   })
 }
 
-if (role === 'edge') {
-  // Button clicks shouldn't keep the whole drawer open after the pointer leaves.
-  document.addEventListener('focusin', event => {
-    const node = event.target
-    const editing = node.isContentEditable || node.matches('input:not([type=button]):not([type=checkbox]),textarea,select')
-    ipcRenderer.send('sticky:editing', editing)
-  })
-  document.addEventListener('focusout', () => ipcRenderer.send('sticky:editing', false))
-}
-
 contextBridge.exposeInMainWorld('stickyHost', {
   role,
   id: argument('--sticky-id='),
@@ -49,6 +39,8 @@ contextBridge.exposeInMainWorld('stickyHost', {
   save: invoke('save'),
   update: invoke('update'),
   layout: invoke('layout'),
+  gesture: invoke('gesture'),
+  bookmark: invoke('bookmark'),
   window: invoke('window'),
   remind: invoke('remind'),
   openMarkdown: invoke('openMarkdown'),

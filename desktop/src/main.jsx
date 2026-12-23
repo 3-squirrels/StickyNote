@@ -4,12 +4,13 @@ import {ArrowUUpLeft, BookOpenText, CalendarDots, GearSix,
   Images, MagnifyingGlass, Minus, Note, Plus, SidebarSimple, SortAscending, Square, Trash, X} from '@phosphor-icons/react'
 import {CatReminder, Sticker} from './Doodles'
 import {Paper,Icon,Swatch,host} from './Paper'
-import {arrange,changeNote,clamp,face,H,initial,legacyNotes,newNote,papers,preview,W} from './model'
+import {arrange,changeNote,clamp,face,H,prepareStudio,normalizeDesktop,legacyNotes,newNote,papers,preview,W} from './model'
 const Planner=React.lazy(()=>import('./Planner'))
 import {pollReminders} from './plannerModel'
 const Notebook=React.lazy(()=>import('./Notebook'))
 import './app.css'
-import {Mini,PanelBar,SmallButton} from './Mini'
+import {Mini,BrowserDesk,PanelBar,SmallButton} from './Mini'
+import Bookmarks from './Bookmarks'
 import Settings from './Settings'
 import UpdateDialog from './UpdateDialog'
 
@@ -24,9 +25,7 @@ function Drawer({notes,settings,patch,close,side,auto}) {
     if(n.locked||e.button!==0)return
     const el=e.currentTarget
     const rect=el.closest('aside').getBoundingClientRect()
-    const native=host?.role==='edge'
     el.setPointerCapture(e.pointerId)
-    if(native)host.send({type:'hold-edge',hold:true})
     el.onpointermove=p=>{
       const beyond=p.clientX<rect.left||p.clientX>rect.right
       el.classList.toggle('pulling',beyond)
@@ -34,13 +33,8 @@ function Drawer({notes,settings,patch,close,side,auto}) {
     el.onpointercancel=el.onpointerup=p=>{
       el.onpointerup=el.onpointercancel=el.onpointermove=null
       el.classList.remove('pulling')
-      if(native)host.send({type:'hold-edge',hold:false})
       if(p.type==='pointercancel'||(p.clientX>=rect.left&&p.clientX<=rect.right))return
       outside.current=true
-      if(native){
-        host.send({type:'place-note',id:n.id})
-        return
-      }
       const box=document.querySelector('.canvas')?.getBoundingClientRect()
       if(!box?.width)return
       const x=clamp((p.clientX-box.left)*W/box.width-n.w/2,0,W-n.w)
@@ -62,7 +56,7 @@ function Drawer({notes,settings,patch,close,side,auto}) {
         <i className={'swatch '+n.style}><span className="surface"/>{n.stickers[0]&&<Sticker type={n.stickers[0].type}/>}</i>
         <span>{preview(n)}</span>
       </button>
-      <button className="soft" onClick={()=>patch(n.id,{hidden:null})}>{n.desktop?'放回桌面':'放回墙上'}</button>
+      <button className="soft" onClick={()=>patch(n.id,{hidden:null})}>{n.wallOnly?'放回墙上':'放回桌面'}</button>
     </div>)}
     {current&&<div className="peek"><Paper note={current} compact patch={p=>patch(current.id,p)} settings={settings}
       restore={()=>patch(current.id,{hidden:null})}/></div>}
@@ -70,7 +64,7 @@ function Drawer({notes,settings,patch,close,side,auto}) {
 }
 
 function Wall({notes,settings,patch,create,open,focus,bring,level,tidy,drawer}) {
-  const area=useRef(),timer=useRef()
+  const area=useRef()
   const [scale,zoom]=useState(1)
   const [small,narrow]=useState(false)
   const [edge,hint]=useState()
@@ -83,7 +77,7 @@ function Wall({notes,settings,patch,create,open,focus,bring,level,tidy,drawer}) 
       }
     })
     observer.observe(area.current)
-    return ()=>{observer.disconnect();clearTimeout(timer.current)}
+    return ()=>observer.disconnect()
   },[])
   const visible=notes.filter(n=>!n.deleted&&!n.hidden)
   return <>
@@ -96,9 +90,7 @@ function Wall({notes,settings,patch,create,open,focus,bring,level,tidy,drawer}) 
         {!visible.length&&<button className="frost new-first" onClick={()=>create()}><Plus size={22}/> 写张便签</button>}
       </div>
     </div>
-    {['left','right'].map(side=><div key={side} className={'hotspot '+side+(side===edge?' reveal':'')}
-      onPointerEnter={e=>{if(!e.buttons&&notes.some(n=>n.hidden===side&&!n.deleted))timer.current=setTimeout(()=>drawer(side),360)}}
-      onPointerLeave={()=>clearTimeout(timer.current)}>{edge===side&&'松开收起'}</div>)}
+    {edge&&<div className={'hotspot reveal '+edge}>松开收起</div>}
     <footer className="frost dock">
       <div className="swatches">
         {Object.keys(papers).map(kind=><Swatch key={kind} kind={kind} label="新建 · " onClick={()=>create(kind)}/>)}
@@ -125,7 +117,7 @@ function FindNotes({trash,notes,restore,show}) {
       {results.map(n=><button key={n.id} className="summary" onClick={()=>trash?restore(n):show(n)}>
         <i className={'swatch '+n.style}><span className="surface"/></i>
         <span>{preview(n)}<small>{n.text}</small></span>
-        {trash?<><ArrowUUpLeft/>恢复</>:n.hidden?'已收起':n.desktop?'桌面':'便签墙'}
+        {trash?<><ArrowUUpLeft/>恢复</>:n.hidden?'已收起':n.wallOnly?'便签墙':'桌面'}
       </button>)}
     </div>
   </>
@@ -133,30 +125,28 @@ function FindNotes({trash,notes,restore,show}) {
 const nav=[[Note,'便签墙'],[CalendarDots,'每日计划'],[BookOpenText,'笔记']]
 const labels={settings:'设置',search:'查找便签',trash:'回收站',walls:'切换壁纸'}
 function App({data}) {
-  const [state,setState]=useState(data)
+  const [state,commit]=useState(()=>prepareStudio(data))
+  function setState(fn){commit(previous=>normalizeDesktop(fn(previous)))}
   const {settings,notes}=state
   const [tab,setTab]=useState(0), [panel,open]=useState(!host&&location.hash==='#settings'?'settings':null),[focus,setFocus]=useState(null),[side,drawer]=useState()
   const [task,locate]=useState(), [cat,remind]=useState(),[error,failed]=useState(false),[toast,flash]=useState(null)
   const [level,order]=useState({})
   const [small,compact]=useState(true)
   const [visited,visit]=useState({})
-  const visible=notes.filter(n=>!n.hidden&&!n.deleted)
-  const front=visible.find(n=>n.id===state.front)||visible[0]
+  const visible=notes.filter(n=>!n.hidden&&!n.deleted&&!n.wallOnly)
+  const front=visible.find(n=>n.id===state.front)
+  const folded=!front&&notes.some(n=>n.hidden&&!n.deleted)
   const mode=!small?'wall':tab||panel||side?'panel':'mini'
   function go(next) {
     setTab(next)
     if(next)visit(v=>v[next]?v:{...v,[next]:true})
   }
-  function choose(n) {
-    setFocus(null)
-    update({front:n.id})
-  }
   function shrink(){
     compact(true);go(0);drawer(null);open(null);setFocus(null)
   }
   useLayoutEffect(()=>{
-    host?.layout?.({mode,id:front?.id,locked:!!front?.locked,top:!!front?.top})
-  },[mode,front?.id,front?.locked,front?.top])
+    host?.layout?.({mode,id:front?.id,locked:!!front?.locked,top:!!front?.top,folded})
+  },[mode,front?.id,front?.locked,front?.top,folded])
   const top=useRef(100000)
   const history=useRef(), status=useRef(),revision=useRef(0)
   const current=useRef(state)
@@ -184,24 +174,29 @@ function App({data}) {
       const acks={...s.acks,[id]:{...s.acks?.[id],[source]:seq}}
       return {...s,notes,acks}
     })
-    if(p.hidden)info('已藏到'+(p.hidden==='left'?'左':'右')+'侧，鼠标靠近边缘即可展开',()=>patch(id,{hidden:null}))
     if(p.deleted)info('便签已移到回收站',()=>patch(id,{deleted:false}))
     if(p.locked!=null)info(p.locked?'已固定位置':'已解除固定')
-    if(p.desktop!=null)info(p.desktop?'已打开独立窗口':'已收回独立窗口')
-    if(p.hidden===null&&!p.deleted)update({front:id})
+    if(p.wallOnly!=null&&p.hidden===undefined)info(p.wallOnly?'已收回便签墙':'已放到桌面')
+  }
+  function restoreBookmark(id) {
+    patch(id,{hidden:null,wallOnly:false})
+    bring(id)
+    setFocus(id)
   }
   function reveal(n) {
     go(0);close();drawer(null)
-    if(n.hidden||n.deleted)patch(n.id,{hidden:null,deleted:false})
+    patch(n.id,{hidden:null,deleted:false,...(small?{wallOnly:false}:{})})
     bring(n.id)
-    update({front:n.id})
+    if(host&&small&&n.desktop)host.window({focusNote:n.id})
     setFocus(n.id)
   }
   function create(kind,desktop=false) {
     const s=current.current
-    const n=newNote(kind||s.settings.paper,s.notes.length,{desktop})
+    const n=newNote(kind||s.settings.paper,s.notes.filter(n=>!n.deleted).length,{wallOnly:!small&&!desktop})
     change(all=>[...all,n])
-    if(!desktop)reveal(n)
+    if(!desktop){go(0);close();drawer(null)}
+    bring(n.id)
+    setFocus(n.id)
   }
   async function legacy() {
     try{
@@ -209,8 +204,8 @@ function App({data}) {
       if(!source)return
       const copies=legacyNotes(source)
       if(!copies.length)return info('未找到旧版便签')
-      change(all=>[...all,...copies])
-      close();go(0);info('已导入 '+copies.length+' 张便签，原文件已保留')
+      change(all=>[...all,...copies.map(n=>({...n,wallOnly:true}))])
+      close();go(0);compact(false);info('已导入 '+copies.length+' 张便签，原文件已保留')
     }catch{info('无法读取旧版数据，请检查文件格式')}
   }
   function openTask(id) {
@@ -231,6 +226,14 @@ function App({data}) {
     const off=host?.subscribe(a=>{
       if(a.type==='new-note')create(null,a.desktop)
       if(a.type==='edge')drawer(a.side)
+      if(a.type==='restore-note')restoreBookmark(a.id)
+      if(a.type==='navigate'){
+        close();drawer(null)
+        if(a.panel)open(a.panel)
+        if(a.drawer)drawer(a.drawer)
+        if(a.tab)go(a.tab)
+        if(a.wall){go(0);compact(false)}
+      }
       if(a.type==='focus-task')openTask(a.id)
       if(a.type==='patch-note')patch(a.id,a.patch,a)
       if(a.type==='save-error')failed(true)
@@ -259,11 +262,14 @@ function App({data}) {
     return ()=>{off?.();clearInterval(t);window.removeEventListener('keydown',key);window.removeEventListener('hashchange',hash)}
   },[])
   const filtered=notes.filter(n=>!n.deleted&&n.hidden&&(side==='all'||side===n.hidden))
-  const hasSamples=notes.some(n=>n.sample&&!n.deleted)
+  const controls={create,patch,settings,go,open,drawer,focus,wall:()=>compact(false)}
   return <main className={'app mode-'+mode+(host?' is-host':' in-browser')} style={{'--note-font':face(settings.font),'--note-size':(small?Math.max(15,settings.size-6):settings.size)+'px'}}>
     {small&&<div className="mini-stage" hidden={!!tab||!!panel||!!side}>
-      <Mini {...{visible,create,patch,settings,go,open,drawer,choose,focus}} note={front} wall={()=>compact(false)}/>
+      {host||!visible.length?<Mini {...controls} note={front}/>:
+        <BrowserDesk {...controls} notes={visible} level={level} bring={bring}/>}
     </div>}
+    {!host&&!tab&&!panel&&!side&&['left','right'].map(edge=><Bookmarks key={edge} side={edge}
+      notes={notes.filter(n=>!n.deleted&&n.hidden===edge)} onOpen={note=>restoreBookmark(note.id)}/>)}
     {!small&&<>
     <div className={'wallpaper bg '+settings.wall}/>
     <header className="topbar frost">
@@ -300,15 +306,14 @@ function App({data}) {
       </section>
     </div>
     {side&&<><div className="dismiss" onClick={()=>drawer(null)}/><Drawer notes={filtered} settings={settings} side={side==='left'?'left':'right'} auto={side!=='all'} patch={(id,p)=>{
-      patch(id,p)
+      patch(id,p.hidden===null&&small?{...p,wallOnly:false}:p)
       if(p.hidden===null) {bring(id);if(small||filtered.length===1)drawer(null)}
     }} close={()=>drawer(null)}/></>}
     {panel&&<div className="overlay" onPointerDown={e=>{if(e.target===e.currentTarget)close()}}>
       <section role="dialog" aria-label={labels[panel]} className={panel==='settings'?'dialog pref-dialog':'dialog frost'}>
         {panel!=='settings'&&<div className="pop-title"><h2>{labels[panel]}</h2><Icon icon={X} name="关闭" onClick={close}/></div>}
         {panel==='settings'&&<Settings small={small} settings={settings} close={close} apply={settings=>{update({settings});close()}} legacy={legacy}
-          demo={animate=>remind({items:[{id:'demo',title:'带电脑参加设计评审',time:'15:00',minutes:10}],animate})}
-          reset={hasSamples?()=>{change(all=>all.map(n=>n.sample?{...n,deleted:true}:n));close();info('示例便签已移到回收站')}:null}/>}
+          demo={animate=>remind({items:[{id:'demo',title:'小猫提醒预览',time:new Date().toTimeString().slice(0,5),minutes:0}],animate})}/>}
         {panel==='walls'&&<Wallpapers value={settings.wall} choose={wall=>{update({settings:{...settings,wall}});close()}}/>}
         {['search','trash'].includes(panel)&&<FindNotes notes={notes} trash={panel==='trash'} show={reveal} restore={reveal}/>}
       </section>
@@ -341,13 +346,17 @@ function Child({data}) {
     host.send(event)
   }
   if(host.role==='reminder')return <CatReminder items={due} animate={settings.animate} onClose={close} onOpen={id=>host.send({type:'focus-task',id}).then(close)}/>
-  if(host.role==='edge')return <Drawer {...{notes,settings,patch,close}} side={host.id}/>
-  return <div className="desktop-paper"><Paper native note={note} patch={p=>patch(note.id,p)} settings={settings} focus={true}/></div>
+  if(host.role==='bookmarks')return <Bookmarks notes={notes} side={host.id}
+    onExpand={expand=>host.bookmark({expand})} onOpen={n=>host.bookmark({open:n.id})}/>
+  const navigate=options=>host.send({type:'navigate',...options})
+  return <Mini note={note} patch={patch} settings={settings} focus={note.id}
+    create={()=>host.send({type:'new-note',desktop:true})} go={tab=>navigate({tab})}
+    open={panel=>navigate({panel})} drawer={drawer=>navigate({drawer})} wall={()=>navigate({wall:true})}/>
 }
 const root=createRoot(document.getElementById('root'))
 async function start(){
   const data=host?await host.load():JSON.parse(localStorage.getItem('sticky-v1'))
   if(host&&host.role!=='main')root.render(<Child data={data}/>)
-  else root.render(<App data={data||initial()}/>)
+  else root.render(<App data={data}/>)
 }
 start().catch(()=>root.render(<p className="frost">无法打开本机数据，原文件已保留。<button onClick={()=>location.reload()}>重试</button></p>))

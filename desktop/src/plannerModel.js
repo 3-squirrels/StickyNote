@@ -16,6 +16,27 @@ export function localDay(day, days = 0) {
   return result
 }
 
+export function weekOf(day) {
+  const monday = (localDay(day).getDay() + 6) % 7
+  return Array.from({ length: 7 }, (_, i) => dateKey(localDay(day, i - monday)))
+}
+
+export function clockMinutes(time) {
+  const [hours, minutes] = time.split(':').map(Number)
+  return hours * 60 + minutes
+}
+
+const clock = minutes => pad(Math.floor(minutes / 60)) + ':' + pad(minutes % 60)
+const quarter = minutes => Math.max(0, Math.min(1440, Math.round(minutes / 15) * 15))
+
+// Both ends are boundaries, not inclusive cells. 24:00 denotes the end of
+// this day, while 00:00 is always a valid start at the top of the grid.
+export function selectTimeRange(from, to = from) {
+  const start = Math.min(1425, quarter(Math.min(from, to)))
+  const end = quarter(Math.max(from, to))
+  return { time: clock(start), endTime: clock(end > start ? end : Math.min(start + 30, 1440)) }
+}
+
 export function scheduledAt(item) {
   if (!item.time) return null
   const date = new Date(item.date + 'T' + item.time + ':00')
@@ -58,11 +79,18 @@ export function saveItem(value, kind, draft, now = new Date(), clearConflicts = 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || dateKey(localDay(date)) !== date) {
     throw new Error('请检查日期')
   }
-  if (time && (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || !scheduledAt({ date, time }))) {
+  const validTime = /^([01]\d|2[0-3]):[0-5]\d$/
+  if (time && (!validTime.test(time) || !scheduledAt({ date, time }))) {
     throw new Error('请检查时间')
   }
   const item = { id, title, date, time }
   if (kind === 'event') {
+    if (draft.endTime) {
+      if (!time) throw new Error('请先选择开始时间')
+      if (draft.endTime !== '24:00' && !validTime.test(draft.endTime)) throw new Error('请检查结束时间')
+      if (draft.endTime <= time) throw new Error('结束时间应晚于开始时间')
+      item.endTime = draft.endTime
+    }
     const conflicts = getFollowersAtRisk(value, item, now)
     if (conflicts.length && !clearConflicts) {
       throw new Error('请确认是否关闭无法按时触发的提醒')

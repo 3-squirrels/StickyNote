@@ -70,18 +70,31 @@
 .writing.untitled .paper-heading input{height:30px;font-size:19px;position:absolute;top:-4px;left:0}
 .writing.untitled:focus-within .paper-heading,.sheet:hover .writing.untitled .paper-heading{opacity:1}
 .writing.untitled{padding-top:16px}
-.paw .writing.untitled textarea{text-align:center;line-height:1.8;font-size:1.05em}
+.paw .writing.untitled textarea{text-align:center}
 .paper-list{overflow:auto;scrollbar-width:thin;margin-left:2px}
 .paper-list>div {display:flex;align-items:center;gap:12px;height:var(--line)}
 .paper-list button {display:grid;place-items:center;flex:none;border:2px solid currentColor;width:.76em;height:.76em;font-size:inherit;border-radius:4px;transform:rotate(-3deg);padding:0;position:relative}
 .paper-list button svg{position:absolute;bottom:-1px;left:0;color:#657d24}
 .crossed input{text-decoration:line-through;opacity:.55}
-.with-image.sheet {padding:15px 15px 10px}
-.with-image .writing{padding:0;overflow:auto}
-.photo{display:block;flex:1;min-height:68px;width:100%;position:relative;margin-bottom:7px;padding:0}
-.photo img[src="./train.jpg"]{filter:grayscale(1) sepia(.45)}
-.photo img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
-.with-image textarea{flex:0 0 1.8em;text-align:center;padding-right:14px;font-size:1.08em}
+.with-image.sheet:where(:not(.ruled,.compact,.standalone)){padding:30px 15px 18px}
+.writing:not(.untitled),.with-image .writing{overflow:auto;scrollbar-width:thin}
+.writing textarea,.writing .paper-list{min-height:var(--line)}
+.with-image .writing{padding:0;container-type:size}
+.with-image textarea,.with-image .paper-list{flex:1 0 var(--line)}
+.photo{
+  --available:max(48px,100cqh - var(--line) * 2 - 25px);
+  flex:none;align-self:center;position:relative;margin-bottom:7px;
+  width:calc(min(100%,var(--available) * var(--ratio)) * var(--zoom));
+}
+.untitled .photo{--available:max(48px,100cqh - var(--line) - 10px)}
+.photo-replace,.photo-replace img{display:block;width:100%;height:auto;border-radius:6px}
+.photo-size,.photo output{position:absolute;bottom:3px;display:grid;place-items:center;opacity:0;border-radius:7px;transition:opacity .15s}
+.photo-size{right:3px;width:23px;height:23px;background:#fffef5ed;box-shadow:0 1px 4px #3b280d25;cursor:nwse-resize;touch-action:none;color:#332b22}
+.photo-size svg{transform:scaleX(-1)}
+.photo output{left:3px;pointer-events:none;background:#292019cf;color:white;padding:3px 6px;font:12px/1.4 var(--ui)}
+.photo:hover .photo-size,.photo:focus-within .photo-size,.photo.sizing .photo-size,.photo.sizing output,.photo-size:focus-visible+output{opacity:1}
+.photo-size:hover{background:var(--accent)}
+@media(hover:none){.photo-size{opacity:1}}
 .decal{position:absolute;aspect-ratio:1;padding:0;cursor:grab}
 .decal.editing{outline:2px dashed #41362ba6;border-radius:12px;z-index:3}
 .tools,.sticker-edit {position:absolute;z-index:4;display:flex;bottom:8px;left:50%;transform:translateX(-50%);border-radius:13px;padding:3px;cursor:default;white-space:nowrap}
@@ -89,6 +102,21 @@
 .sheet:hover .tools,.tools:focus-within,.sheet.opened .tools,.compact .tools {opacity:1;pointer-events:auto}
 .sheet:not(.compact):not(.standalone) .tools{bottom:-24px}
 .tools .ico,.sticker-edit .ico{width:34px;height:31px}
+.sheet .tools .ico.note-type{width:44px;gap:2px;font:600 12px/1 var(--ui);font-variant-numeric:tabular-nums}
+.mini-window .sheet.compact .tools .ico:not(.note-type){width:26px}
+.note-typography>div,.note-sides{display:flex;align-items:center;gap:7px}
+.note-typography>div{margin-top:9px}
+.paper-pop .note-typography select{min-width:0;padding:6px 8px;font-size:13px}
+.note-typography button:not(.ico){font-size:12px;color:var(--ink);padding:6px 4px;white-space:nowrap}
+.note-typography button:not(.ico):hover:enabled{text-decoration:underline}
+.note-typography button:disabled{opacity:.42}
+.note-typography input{accent-color:#24211c;min-width:0;flex:1;margin:0;cursor:pointer}
+.note-typography .ico{width:27px;height:27px;border-radius:9px;background:#f4eee8}
+.note-typography .ico:enabled:hover{background:var(--accent)}
+.note-typography .ico svg{width:15px;height:15px}
+.note-typography output{width:46px;font:600 13px/1.5 var(--ui);font-variant-numeric:tabular-nums;text-align:center}
+.paper-pop .note-sides button{gap:8px;white-space:nowrap}
+.note-sides button:last-child svg{transform:scaleX(-1)}
 .handle{position:absolute;bottom:0;right:0;opacity:0;cursor:nwse-resize;transform:scaleX(-1);padding:6px}
 .sheet:hover .handle{opacity:.7}
 .sheet:has(.decal) .handle{right:-13px;bottom:-13px;display:grid;place-items:center;padding:4px;border-radius:9px;background:#fffdf8;box-shadow:0 2px 5px #4e412025;z-index:5}

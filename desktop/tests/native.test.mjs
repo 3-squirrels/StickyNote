@@ -64,6 +64,32 @@ test('工作区支持负坐标，屏幕断开后仍能看见便签并在左右�
   assert.equal(support.sideAt({ ...left, x: -940 }, area, 6), null)
 })
 
+test('桌面便签优先分开摆放，取回时避开占用原位置的新便签', () => {
+  const area = { x: -1440, y: 24, width: 1440, height: 900 }
+  const size = { width: 328, height: 324 }
+  const placed = []
+  for (let i = 0; i < 6; i++) {
+    const next = support.placeNote(area, placed, size, i === 2 ? placed[0] : undefined)
+    for (const old of placed) {
+      assert.ok(Math.abs(old.x - next.x) >= next.width || Math.abs(old.y - next.y) >= next.height)
+    }
+    placed.push(next)
+  }
+  const saved = placed.pop()
+  assert.deepEqual(support.placeNote(area, placed, size, saved), saved)
+})
+
+test('多张书签沿工作区边缘集中排列，展开预览后右侧位置不变', () => {
+  const area = { x: -1440, y: 24, width: 1440, height: 900 }
+  for (const expanded of [false, true]) {
+    const right = support.bookmarkRect('right',area,3,expanded)
+    assert.equal(right.x+right.width, 0)
+    assert.equal(right.height,128)
+    assert.equal(right.width, expanded ? 198 : 12)
+    assert.equal(support.bookmarkRect('left',area,48,expanded).height,810)
+  }
+})
+
 test('Markdown 读取中文相对图片，并跳过目录外、丢失及远程图片', t => {
   const root = fixture(t)
   const folder = path.join(root, '笔记')

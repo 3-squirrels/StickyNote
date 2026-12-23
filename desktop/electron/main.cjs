@@ -3,7 +3,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { isDeepStrictEqual } = require('node:util')
-const { jsonStore, validStudio, validGeometry, fit, sideAt, imageURI, openMarkdown, readBounded, imageExtensions } = require('./support.cjs')
+const { jsonStore, validStudio, validGeometry, fit, sideAt, placeNote, bookmarkRect, imageURI, openMarkdown, readBounded, imageExtensions } = require('./support.cjs')
 const { createUpdates } = require('./updates.cjs')
 
 const name = 'StickyNote Studio'
@@ -31,9 +31,10 @@ const geometry = jsonStore(path.join(root, 'windows.json'), validGeometry)
 const windows = new Map()
 const notes = new Map()
 const pendingEdits = new Map()
-let main, edge, reminder, state, positions, tray, updates
+const bookmarks = new Map()
+let main, reminder, state, positions, tray, updates
 let quitting = false
-let allowAutoOpen = true
+const miniMin = { width: 288, height: 252 }
 let geometryTimer
 let saveTimer
 let dirty = false
@@ -45,7 +46,7 @@ const layouts = {
   wall: { width: 1120, height: 720 }
 }
 const miniKey = '@main:mini'
-const noteSize = { width: 320, height: 304 }
+const noteSize = layouts.mini
 let layout = { mode: 'mini' }
 let anchor
 
@@ -122,14 +123,16 @@ function spawn(role, id, payload, options, focus = false) {
   win.once('closed', () => {
     windows.delete(wc)
     if (notes.get(id) === win) notes.delete(id)
-    if (edge === win) edge = null
+    if (bookmarks.get(id) === win) bookmarks.delete(id)
     if (reminder === win) reminder = null
   })
   wc.setWindowOpenHandler(() => ({ action: 'deny' }))
   wc.on('will-navigate', event => event.preventDefault())
   wc.on('will-redirect', event => event.preventDefault())
   wc.on('will-attach-webview', event => event.preventDefault())
-  win.once('ready-to-show', () => show(win, focus))
+  win.once('ready-to-show', () => {
+    if (!isMain || !layout.folded) show(win, focus)
+  })
   const loaded = dev ? win.loadURL(entry.href) : win.loadFile(index)
   loaded.catch(error => {
     if (!win.isDestroyed()) {
@@ -170,20 +173,24 @@ function remember(id, rect) {
   geometryTimer = setTimeout(writeGeometry, 250)
 }
 
-function initialMini() {
-  const saved = positions[miniKey]
-  const area = saved ? areaFor(saved) : screen.getPrimaryDisplay().workArea
-  const { width, height } = layouts.mini
-  return fit({
-    width, height,
-    x: saved?.x ?? area.x + area.width - width - 28,
-    y: saved?.y ?? area.y + 28
-  }, area)
+function savedBounds(id) {
+  const saved = positions[id]
+  if (saved) return fit(saved, areaFor(saved), miniMin.width, miniMin.height)
 }
 
-// Keep the original top-right reference point when an expanded window is
-// clamped by the display edges. Compacting it should not drift across the desk.
+function initialMini() {
+  return savedBounds(state?.front) || savedBounds(miniKey) ||
+    placeNote(screen.getPrimaryDisplay().workArea, [], noteSize)
+}
+
+function saveMini(rect) {
+  anchor = rect
+  remember(miniKey, rect)
+  if (layout.id) remember(layout.id, rect)
+}
+
 function anchoredBounds(mode) {
+  if (mode === 'mini') return fit(anchor, areaFor(anchor), miniMin.width, miniMin.height)
   const { width, height } = layouts[mode]
   return fit({ x: anchor.x + anchor.width - width, y: anchor.y, width, height }, areaFor(anchor))
 }
@@ -194,92 +201,155 @@ function setLayout(next) {
   const wall = mode === 'wall'
   const locked = mode === 'mini' && !!next.locked
   const top = mode === 'mini' && !!next.top
-  if (mode !== layout.mode) {
+  const folded = mode === 'mini' && !id && !!next.folded
+  const changed = id !== layout.id
+  if (changed && id) {
+    anchor = savedBounds(id) || anchor
+    remember(id, anchor)
+  }
+  if (mode !== layout.mode || (changed && mode === 'mini')) {
     if (main.isMaximized()) main.unmaximize()
-    const bounds = anchoredBounds(mode)
     main.setResizable(wall)
     main.setMaximizable(wall)
-    main.setBounds(bounds)
+    main.setBounds(anchoredBounds(mode))
     main.webContents.send('sticky:resize-handle', wall && !main.isResizable())
   }
   if (main.isMovable() === locked) main.setMovable(!locked)
   if (main.isAlwaysOnTop() !== top) main.setAlwaysOnTop(top)
-  layout = { mode, id, locked, top }
+  if (folded) main.hide()
+  else if (layout.folded || (changed && id && !main.isVisible())) show(main)
+  layout = { mode, id, locked, top, folded }
   return true
 }
 
-function attachMainDrag() {
-  let dragging = false
-  main.on('will-move', event => {
-    if (layout.locked) event.preventDefault()
-    else dragging = true
+function finishMove(record, bounds, original) {
+  const isMain = record.role === 'main'
+  const id = isMain ? layout.id : record.id
+  const side = id && sideAt(bounds, areaFor(bounds), 8)
+  if (side) {
+    // Restore to the position before the drag, not to the screen edge.
+    record.win.setBounds(savedBounds(id) || original)
+    emit(main, { type: 'patch-note', id, patch: { hidden: side } })
+  } else if (isMain) saveMini(bounds)
+  else remember(id, bounds)
+}
+
+function attachWindowDrag(win) {
+  const record = windows.get(win.webContents)
+  let start
+  win.on('will-move', event => {
+    if (win === main ? layout.locked : record.payload.note.locked) event.preventDefault()
+    else start ??= win.getBounds()
   })
-  main.on('moved', () => {
-    if (!dragging || main.isMaximized()) return
-    dragging = false
-    const bounds = main.getBounds()
-    const side = layout.mode === 'mini' && layout.id && sideAt(bounds, areaFor(bounds), 6)
-    if (side) {
-      allowAutoOpen = false
-      main.setBounds(anchoredBounds('mini'))
-      emit(main, { type: 'patch-note', id: layout.id, patch: { hidden: side } })
-      return
-    }
-    anchor = bounds
-    if (layout.mode === 'mini') remember(miniKey, bounds)
+  win.on('moved', () => {
+    if (!start) return
+    const initial = start
+    start = null
+    if (win.isMaximized()) return
+    const bounds = win.getBounds()
+    if (win === main && layout.mode !== 'mini') {
+      anchor = fit({ ...anchor, x: bounds.x + bounds.width - anchor.width, y: bounds.y }, areaFor(bounds))
+    } else finishMove(record, bounds, initial)
   })
+}
+
+// Transparent frameless windows have no reliable resize border on Windows.
+// Pointer capture in the renderer supplies screen coordinates throughout a drag.
+function gesture(record, input) {
+  const { win, role } = record
+  const mini = role === 'main' && layout.mode === 'mini' && !!layout.id && !layout.locked
+  if (!mini && !(role === 'note' && !record.payload.note.locked)) {
+    record.drag = null
+    return
+  }
+  if (!Number.isFinite(input?.x) || !Number.isFinite(input?.y)) return
+  if (input.action === 'move' || input.action === 'resize') {
+    record.drag = { ...input, start: win.getBounds(), id: mini ? layout.id : record.id }
+    return
+  }
+  const drag = record.drag
+  if (!drag || drag.id !== (mini ? layout.id : record.id)) return
+  const { start } = drag
+  if (input.action === 'cancel') {
+    win.setBounds(start)
+    record.drag = null
+    return
+  }
+  const dx = Math.round(input.x - drag.x), dy = Math.round(input.y - drag.y)
+  const resizing = drag.action === 'resize'
+  const rect = resizing
+    ? { ...start, width: start.width + dx, height: start.height + dy }
+    : { ...start, x: start.x + dx, y: start.y + dy }
+  const area = resizing ? areaFor(start) : screen.getDisplayNearestPoint({ x: Math.round(input.x), y: Math.round(input.y) }).workArea
+  const bounds = fit(rect, area, miniMin.width, miniMin.height)
+  win.setBounds(bounds)
+  if (input.action !== 'end') return
+  record.drag = null
+  if (!resizing) {
+    if (dx || dy) finishMove(record, bounds, start)
+  } else if (mini) saveMini(bounds)
+  else remember(record.id, bounds)
 }
 
 function createNote(note, restoring) {
   const id = note.id
-  const saved = positions[id]
-  const area = saved ? areaFor(saved) : pointerArea()
-  const offset = (notes.size % 7) * 28
-  const rect = fit(saved || {
-    x: area.x + area.width - noteSize.width - 64 - offset,
-    y: area.y + 60 + offset,
-    ...noteSize
-  }, area)
+  const saved = savedBounds(id)
+  const occupied = [anchor, ...Array.from(notes.values(), w => w.getBounds())]
+  const rect = placeNote(saved ? areaFor(saved) : pointerArea(), occupied, saved || noteSize, saved)
   const win = spawn('note', id, payloadFor({ note }), {
-    ...rect, minWidth: 260, minHeight: 200, alwaysOnTop: !!note.top,
-    movable: !note.locked, resizable: !note.locked
+    ...rect, alwaysOnTop: !!note.top, movable: !note.locked
   }, !restoring)
   win.setBounds(rect)
-  const record = windows.get(win.webContents)
-  win.webContents.on('did-finish-load', () => {
-    win.webContents.send('sticky:resize-handle', !record.payload.note.locked && !win.isResizable())
-  })
   notes.set(id, win)
-  if (!saved) remember(id, rect)
-  let dragging = false
-  win.on('will-move', event => {
-    if (record.payload.note.locked) event.preventDefault()
-    else dragging = true
-  })
-  win.on('moved', () => {
-    const bounds = win.getBounds()
-    const side = dragging && !record.payload.note.locked && sideAt(bounds, areaFor(bounds), 6)
-    dragging = false
-    if (side) {
-      // Keep the previous bounds for “放回桌面”.
-      win.hide()
-      allowAutoOpen = false
-      emit(main, { type: 'patch-note', id, patch: { hidden: side } })
-    } else remember(id, bounds)
-  })
-  win.on('resized', () => remember(id, win.getBounds()))
+  if (rect !== saved) remember(id, rect)
+  attachWindowDrag(win)
   win.on('close', event => {
     if (quitting) return
     event.preventDefault()
     win.hide()
-    emit(main, { type: 'patch-note', id, patch: { desktop: false } })
+    emit(main, { type: 'patch-note', id, patch: { desktop: false, wallOnly: true } })
   })
+}
+
+function resizeBookmarks(record, expanded) {
+  record.expanded = expanded
+  record.win.setBounds(bookmarkRect(record.id, record.area, record.payload.notes.length, expanded))
+}
+
+function syncBookmarks(side) {
+  const list = hidden(side)
+  const win = bookmarks.get(side)
+  if (!list.length) {
+    win?.destroy()
+    return
+  }
+  // A bookmark needs only the short label. Keep images and note bodies out of this window.
+  const payload = { notes: list.map(({ id, style, title, text }) => ({
+    id, style, title: title.trim().slice(0, 80), text: text.trim().slice(0, 80)
+  })) }
+  if (!win) {
+    const area = positions[list[0].id] ? areaFor(positions[list[0].id]) : areaFor(anchor)
+    const bar = spawn('bookmarks', side, payload, {
+      ...bookmarkRect(side, area, list.length, false),
+      movable: false, alwaysOnTop: true, focusable: false
+    })
+    const record = windows.get(bar.webContents)
+    record.area = area
+    bookmarks.set(side, bar)
+    resizeBookmarks(record, false)
+    return
+  }
+  const record = windows.get(win.webContents)
+  if (isDeepStrictEqual(record.payload, payload)) return
+  const changed = record.payload.notes.length !== list.length
+  update(win, payload)
+  if (changed) resizeBookmarks(record, false)
 }
 
 function reconcile(restoring = false) {
   const active = new Set()
   for (const note of state?.notes || []) {
-    if (!note.desktop || note.deleted || note.hidden || !note.id) continue
+    if (!note.desktop || note.wallOnly || note.deleted || note.hidden || !note.id || note.sample === true) continue
     active.add(note.id)
     const win = notes.get(note.id)
     if (!win) {
@@ -289,72 +359,13 @@ function reconcile(restoring = false) {
     const payload = payloadFor({ note })
     const old = windows.get(win.webContents).payload
     if (old.note.top !== note.top) win.setAlwaysOnTop(!!note.top)
-    if (old.note.locked !== note.locked) {
-      win.setMovable(!note.locked)
-      win.setResizable(!note.locked)
-      win.webContents.send('sticky:resize-handle', !note.locked && !win.isResizable())
-    }
+    if (old.note.locked !== note.locked) win.setMovable(!note.locked)
     if (!isDeepStrictEqual(old, payload)) update(win, payload)
   }
   for (const [id, win] of notes) {
     if (!active.has(id)) win.destroy()
   }
-  if (edge) {
-    const list = hidden(windows.get(edge.webContents).id)
-    if (list.length) update(edge, payloadFor({ notes: list }))
-    else edge.destroy()
-  }
-}
-
-let hoverKey = ''
-let hoverSince = 0
-let lastInside = 0
-function showEdge(side, area = pointerArea(), fromTray = false) {
-  const list = hidden(side)
-  if (!list.length) {
-    if (fromTray) {
-      show(main)
-      emit(main, { type: 'edge', side })
-    }
-    return
-  }
-  edge?.destroy()
-  lastInside = Date.now()
-  edge = spawn('edge', side, payloadFor({ notes: list }), {
-    width: 340, height: area.height,
-    x: area.x + (side === 'right' ? area.width - 340 : 0), y: area.y,
-    alwaysOnTop: true, movable: false
-  }, fromTray)
-}
-
-function checkEdges() {
-  const point = screen.getCursorScreenPoint()
-  const display = screen.getDisplayNearestPoint(point)
-  const side = sideAt({ x: point.x, width: 1 }, display.bounds, 2)
-  const now = Date.now()
-  if (!side) allowAutoOpen = true
-  if (edge) {
-    const record = windows.get(edge.webContents)
-    const { x, y, width, height } = edge.getBounds()
-    if (record.picking || (point.x >= x && point.x < x + width && point.y >= y && point.y < y + height)) {
-      lastInside = now
-    } else if (now - lastInside > 550 && !record.holding && !(edge.isFocused() && record.editing)) {
-      edge.destroy()
-    }
-    return
-  }
-  if (!side || !allowAutoOpen || !hidden(side).length) {
-    hoverKey = ''
-    return
-  }
-  const key = display.id + ':' + side
-  if (key !== hoverKey) {
-    hoverKey = key
-    hoverSince = now
-  } else if (now - hoverSince >= 300) {
-    allowAutoOpen = false
-    showEdge(side, display.workArea)
-  }
+  for (const side of ['left', 'right']) syncBookmarks(side)
 }
 
 function showReminder(due) {
@@ -409,7 +420,7 @@ function setupTray() {
     { label: '新建桌面便签    Ctrl+Alt+N', click: newNote },
     ...['left', 'right'].map(side => ({
       label: side === 'left' ? '打开左侧边栏' : '打开右侧边栏',
-      click: () => showEdge(side, pointerArea(), true)
+      click: () => { show(main); emit(main, { type: 'edge', side }) }
     })),
     { type: 'separator' },
     { label: '检查更新', click: () => { show(main); updates.command('check') } },
@@ -442,26 +453,28 @@ function setupIPC() {
     const record = windows.get(event.sender)
     if (!record || event.senderFrame !== event.sender.mainFrame || record.win.isMaximized()) return
     const wall = record.role === 'main' && layout.mode === 'wall'
-    if (!wall && !(record.role === 'note' && !record.payload.note.locked)) return
-    if (!Number.isFinite(size?.width) || !Number.isFinite(size?.height)) return
+    if (!wall || !Number.isFinite(size?.width) || !Number.isFinite(size?.height)) return
     const bounds = record.win.getBounds()
-    const rect = fit({ ...bounds, width: size.width, height: size.height }, areaFor(bounds),
-      wall ? 860 : 260, wall ? 560 : 200)
-    record.win.setBounds(rect)
-    if (wall) anchor = rect
-    else remember(record.id, rect)
+    record.win.setBounds(fit({ ...bounds, width: size.width, height: size.height }, areaFor(bounds), 860, 560))
   })
-  ipcMain.on('sticky:editing', (event, editing) => {
-    const record = windows.get(event.sender)
-    if (record?.role === 'edge' && event.senderFrame === event.sender.mainFrame) {
-      record.editing = !!editing
+  ipc('gesture', gesture)
+  ipc('bookmark', (record, action) => {
+    if (record.role !== 'bookmarks') return false
+    if (typeof action?.expand === 'boolean') resizeBookmarks(record, action.expand)
+    if (action?.open && hidden(record.id).some(n => n.id === action.open)) {
+      emit(main, { type: 'restore-note', id: action.open })
     }
+    return true
   })
   ipc('load', record => record.role === 'main' ? state : record.payload)
   ipc('save', (_, next) => acceptState(next), true)
   ipc('update', (_, action) => updates.command(action), true)
   ipc('layout', (_, next) => setLayout(next), true)
   ipc('window', ({ win, role }, command) => {
+    if (role === 'main' && command?.focusNote) {
+      show(notes.get(command.focusNote))
+      return
+    }
     switch (command) {
       case 'show': show(main); break
       case 'close': win.close(); break
@@ -474,21 +487,7 @@ function setupIPC() {
   })
   ipc('send', (record, action) => {
     if (!action || typeof action.type !== 'string' || ['sync', 'update-status'].includes(action.type)) return
-    if (action.type === 'hold-edge' && record.role === 'edge') {
-      record.holding = !!action.hold
-      lastInside = Date.now()
-      return
-    }
-    if (action.type === 'place-note' && record.role === 'edge') {
-      const note = hidden(record.id).find(n => n.id === action.id)
-      if (!note || note.locked) return
-      const cursor = screen.getCursorScreenPoint()
-      const {width, height} = positions[note.id] || noteSize
-      remember(note.id, fit({x: cursor.x-width/2, y: cursor.y-height/2, width, height}, pointerArea()))
-      emit(main, { type:'patch-note', id:note.id, patch:{desktop:true, hidden:null} })
-      return
-    }
-    if (action.type === 'focus-task') show(main)
+    if (action.type === 'focus-task' || action.type === 'navigate') show(main)
     if (action.type === 'patch-note' && record.role === 'note' && action.id !== record.id) return
     if (action.type === 'patch-note' && action.source && Number.isInteger(action.seq)) {
       pendingEdits.set(action.source, { id: action.id, seq: action.seq })
@@ -501,15 +500,9 @@ function setupIPC() {
     const target = new URL(href)
     if (target.protocol === 'https:' || target.protocol === 'http:') return shell.openExternal(target.href)
   })
-  ipc('pickImage', async record => {
-    record.picking = true
-    try {
-      const file = await choose(record.win, '图片', imageExtensions)
-      return file ? imageURI(file) : null
-    } finally {
-      record.picking = false
-      if (record.win === edge) lastInside = Date.now()
-    }
+  ipc('pickImage', async ({ win }) => {
+    const file = await choose(win, '图片', imageExtensions)
+    return file ? imageURI(file) : null
   })
   ipc('openMarkdown', async ({ win }) => {
     const file = await choose(win, 'Markdown', ['md', 'markdown'])
@@ -542,7 +535,11 @@ function setupSession() {
 }
 
 function fitWindows() {
-  edge?.destroy()
+  for (const win of bookmarks.values()) {
+    const record = windows.get(win.webContents)
+    record.area = areaFor(win.getBounds())
+    resizeBookmarks(record, false)
+  }
   for (const win of [main, ...notes.values(), reminder]) {
     if (!win || win.isDestroyed() || win.isMaximized()) continue
     const bounds = win.getBounds()
@@ -566,7 +563,7 @@ function start() {
   main = spawn('main', '', null, anchor, true)
   main.setBounds(anchor)
   setupUpdates()
-  attachMainDrag()
+  attachWindowDrag(main)
   main.on('close', event => {
     if (!quitting && (tray || headless)) {
       event.preventDefault()
@@ -580,7 +577,6 @@ function start() {
   if (!isolated) {
     try { setupTray() } catch (error) { console.error('托盘不可用', error) }
   }
-  if (!headless) setInterval(checkEdges, 120).unref()
   screen.on('display-removed', fitWindows)
   screen.on('display-metrics-changed', fitWindows)
 }

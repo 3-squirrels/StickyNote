@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react'
-import {Archive,ArrowCounterClockwise,ArrowsClockwise,CaretLeft,CaretRight,Check,CloudArrowDown,
+import {ArrowCounterClockwise,ArrowsClockwise,CaretLeft,CaretRight,Check,CloudArrowDown,
   DotsThree,DropHalfBottom,Play,TextAa,TextT,X} from '@phosphor-icons/react'
 import {Sticker} from './Doodles'
 import {Decoration,host,Icon} from './Paper'
@@ -97,7 +97,7 @@ function FontList({value,change,reset}) {
   </div>
 }
 
-export default function Settings({settings,apply,close,demo,reset,legacy,small}) {
+export default function Settings({settings,apply,close,demo,legacy,small}) {
   const [draft,edit]=useState(settings)
   const [sample,write]=useState('把喜欢的瞬间，\n写进今天。')
   const [sub,show]=useState(null)
@@ -146,7 +146,6 @@ export default function Settings({settings,apply,close,demo,reset,legacy,small})
         {host?.update&&<button onClick={()=>{show(null);host.update('check')}}><ArrowsClockwise/>检查更新</button>}
         <button onClick={restore}><ArrowCounterClockwise/>恢复默认字体</button>
         {host&&<button onClick={()=>{show(null);legacy()}}><CloudArrowDown/>导入旧版便签</button>}
-        {reset&&<button onClick={reset}><Archive/>收起未编辑的示例便签</button>}
       </div>:<FontList value={draft.font} change={font=>{set({font});show(null)}} reset={restore}/>}
     </div>}
   </div>

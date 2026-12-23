@@ -1,0 +1,44 @@
+/* The desktop window clips this strip to 12px until a tab is hovered. */
+.bookmarks-root{
+  position:fixed;top:50%;transform:translateY(-50%);z-index:120;
+  display:flex;flex-direction:column;align-items:flex-start;
+  width:198px;max-height:100dvh;padding:4px 0;overflow:hidden auto;
+  scrollbar-width:none;overscroll-behavior:contain;pointer-events:none;
+  --slide:calc(10px - 100%);
+}
+.in-browser .bookmarks-root{max-height:90dvh}
+.bookmarks-root[data-side="left"]{left:0}
+.bookmarks-root[data-side="right"]{right:0;align-items:flex-end;--slide:calc(100% - 10px)}
+.bookmark-tab{
+  --tint:#ffeb89;
+  flex:none;display:flex;align-items:center;justify-content:flex-end;
+  height:40px;width:12px;padding-right:2px;overflow:clip;pointer-events:auto;
+  color:#382e22;font:500 13px/36px var(--ui);letter-spacing:.015em;
+}
+.bookmark-tab[data-paper="grid"]{--tint:#d5e4a2}
+.bookmark-tab[data-paper="paw"]{--tint:#ffc5bc}
+.bookmark-tab[data-paper="tape"]{--tint:#ffd094}
+.bookmark-tab[data-paper="ticket"]{--tint:#ffdfbc}
+.bookmark-tab[data-paper="ruled"]{--tint:#fff2cb}
+.bookmark-tab[data-paper="glass"]{--tint:#ece4df}
+.bookmark-tab span{
+  flex:none;position:relative;min-width:58px;max-width:188px;padding:0 18px 0 12px;
+  text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  background:linear-gradient(165deg,#fff8,#fff1 86%),var(--tint);
+  box-shadow:inset 0 1px #fff9,inset 0 -1px #6141221a,0 1px 3px #492e162c;
+  border-radius:0 9px 9px 0;
+}
+.bookmark-tab span:after{
+  content:"";position:absolute;right:4px;top:11px;height:14px;width:2px;
+  background:#65421855;box-shadow:1px 0 #fff8;border-radius:2px;
+}
+.bookmarks-root[data-side="right"] .bookmark-tab{justify-content:flex-start;padding:0 0 0 2px}
+.bookmarks-root[data-side="right"] .bookmark-tab span{border-radius:9px 0 0 9px;padding:0 12px 0 18px}
+.bookmarks-root[data-side="right"] .bookmark-tab span:after{left:4px;right:auto}
+.bookmark-tab[data-peek]{width:max-content}
+.bookmark-tab:focus-visible{outline-offset:-3px;border-radius:10px}
+.bookmark-tab:active span{filter:brightness(.96)}
+@media(prefers-reduced-motion:no-preference){
+  .bookmark-tab[data-peek] span{animation:peek-bookmark .16s cubic-bezier(.2,.8,.3,1)}
+  @keyframes peek-bookmark{from{transform:translateX(var(--slide))}}
+}

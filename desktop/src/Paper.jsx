@@ -57,6 +57,60 @@ async function pickPhoto() {
     input.click()
   })
 }
+const imageMin=20
+const imageMax=100
+function Photo({note,patch,replace,angle,scale}) {
+  const [ratio,setRatio]=useState(1)
+  const [draft,setDraft]=useState(null)
+  const width=draft??clamp(note.imageWidth??85,imageMin,imageMax)
+  function change(value) {
+    patch({imageWidth:clamp(Math.round(value),imageMin,imageMax)})
+  }
+  function resize(e) {
+    if(e.button!==0)return
+    const handle=e.currentTarget
+    handle.focus({preventScroll:true})
+    handle.setPointerCapture(e.pointerId)
+    // The picture stays centred at the top. Its right edge travels half
+    // the change in width, while its lower edge travels the full height.
+    const picture=handle.parentElement
+    const x=picture.offsetWidth/2, y=picture.offsetHeight
+    if(!x&&!y)return
+    const a=angle*Math.PI/180
+    const vx=x*Math.cos(a)-y*Math.sin(a), vy=x*Math.sin(a)+y*Math.cos(a)
+    let next=width
+    drag(e,scale,(dx,dy)=>{
+      next=clamp(Math.round(width*(1+(dx*vx+dy*vy)/(x*x+y*y))),imageMin,imageMax)
+      setDraft(next)
+    },event=>{
+      setDraft(null)
+      if(event.type==='pointerup'&&next!==width)change(next)
+    })
+  }
+  function keyboard(e) {
+    const step=e.shiftKey?10:5
+    const sizes={ArrowLeft:width-step,ArrowDown:width-step,ArrowUp:width+step,ArrowRight:width+step,Home:imageMin,End:imageMax}
+    if(!Object.hasOwn(sizes,e.key))return
+    e.preventDefault()
+    e.stopPropagation()
+    change(sizes[e.key])
+  }
+  return <div className={'photo'+(draft!==null?' sizing':'')} style={{'--ratio':ratio,'--zoom':width/100}}>
+    <button className="photo-replace" onClick={replace} title="点击更换照片，拖动右下角调整大小">
+      <img src={note.image} draggable="false" alt="便签照片" onLoad={e=>{
+        const {naturalWidth,naturalHeight}=e.currentTarget
+        if(naturalHeight)setRatio(naturalWidth/naturalHeight)
+      }}/>
+    </button>
+    <button type="button" className="photo-size" role="slider" aria-label="调整图片大小"
+      aria-valuemin={imageMin} aria-valuemax={imageMax} aria-valuenow={width} aria-valuetext={width+'%'}
+      title="拖动或按方向键调整图片大小" onPointerDown={resize} onKeyDown={keyboard}>
+      <ArrowsOutSimple size={15} weight="bold"/>
+    </button>
+    <output aria-hidden>{width}%</output>
+  </div>
+}
+
 function List({note,patch}) {
   const list=useRef()
   const lines=note.text.split('\n')
@@ -110,7 +164,8 @@ function Popup({anchor,close,children}) {
       window.removeEventListener('keydown',key)
     }
   })
-  const style={left:clamp(anchor.x-146,10,Math.max(10,window.innerWidth-302)),top:clamp(anchor.y+10,10,Math.max(10,window.innerHeight-375))}
+  const height=anchor.type==='font'?162:375
+  const style={left:clamp(anchor.x-146,10,Math.max(10,window.innerWidth-302)),top:clamp(anchor.y+10,10,Math.max(10,window.innerHeight-height))}
   return createPortal(<div ref={el} className="paper-pop frost" style={style} onPointerDown={e=>e.stopPropagation()}>{children}</div>,document.body)
 }
 export function Paper({note:n,patch,settings,scale=1,raise,native=false,compact=false,focus,edgeHint,restore,mini,children}) {
@@ -178,7 +233,9 @@ export function Paper({note:n,patch,settings,scale=1,raise,native=false,compact=
   }
   function action(p) {patch(p);close()}
   const {x,y,w,h}={...n,...pos}
-  const size=(mini||native||compact)?Math.max(15,settings.size-6):settings.size
+  const defaultSize=(mini||native||compact)?Math.max(15,settings.size-6):settings.size
+  const size=clamp(n.fontSize??defaultSize,12,48)
+  const setSize=value=>patch({fontSize:clamp(value,12,48)})
   const style={ '--hand':face(n.font||settings.font),'--size':size+'px','--alpha':settings.opacity/100,
     ...(free?{left:x,top:y,width:w,height:h,transform:'rotate('+n.angle+'deg)'}:{}) }
   return <article ref={sheet} style={style} className={['sheet',kind,native?'standalone':'',compact?'compact':'',pos?'moving':'',n.image?'with-image':'',!locked?'unlocked':'',popup?'opened':''].join(' ')}
@@ -191,7 +248,7 @@ export function Paper({note:n,patch,settings,scale=1,raise,native=false,compact=
     {children}
     {kind==='paw'&&<div className="pawprint"><i/><b/><em/></div>}
     <div className={'writing'+(!n.title?' untitled':'')}>
-      {n.image&&<button className="photo" onClick={photo} title="更换照片"><img src={n.image} draggable="false" alt="便签照片"/></button>}
+      {n.image&&<Photo note={n} patch={patch} replace={photo} scale={scale} angle={free?n.angle:0}/>}
       {(!n.image||n.title)&&<div className="paper-heading">
         <input aria-label="便签标题" ref={title} value={n.title} placeholder="标题" onChange={e=>patch({title:e.target.value})}
           onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing)sheet.current.querySelector('textarea,.paper-list input')?.focus()}}/>
@@ -213,18 +270,22 @@ export function Paper({note:n,patch,settings,scale=1,raise,native=false,compact=
     </div>}
     {!selected&&<div className="tools frost">
       <Icon name="样式" icon={Palette} onClick={menu('style')}/>
+      <button className="ico note-type" title="字体和字号" aria-label="字体和字号" aria-expanded={popup?.type==='font'}
+        onClick={menu('font')}><TextT size={17}/><span>{size}</span></button>
       <Icon name="贴纸" icon={Smiley} onClick={menu('stickers')}/>
       <Icon name="清单模式" icon={ListChecks} active={!!n.checks} onClick={()=>patch(toggleList(n))}/>
       {mini&&<>
         <Icon name="笔记" icon={BookOpenText} onClick={()=>mini.go(2)}/>
         <Icon name="设置" icon={GearSix} onClick={()=>mini.open('settings')}/>
       </>}
-      {mini?null:restore?<Icon icon={Monitor} name="取回" onClick={restore}/>:host&&<Icon name={n.desktop?'收回便签墙':'放到电脑桌面'} icon={Monitor} active={n.desktop} onClick={()=>patch({desktop:!n.desktop})}/>}
+      {mini?null:restore?<Icon icon={Monitor} name="取回" onClick={restore}/>:
+        <Icon name={n.wallOnly?'放到电脑桌面':'收回便签墙'} icon={Monitor} active={!n.wallOnly}
+          onClick={()=>patch({wallOnly:!n.wallOnly,desktop:!!n.wallOnly})}/>}
       <Icon name="更多操作" icon={mini?SlidersHorizontal:DotsThree} onClick={menu('more')}/>
     </div>}
     {free&&!locked&&<button className="handle" aria-label="调整大小" onPointerDown={resize}><ArrowsOutSimple size={17}/></button>}
     {popup&&<Popup anchor={popup} close={close}>
-      <div className="pop-title"><strong>{{style:'便签样式',stickers:'贴纸',more:'便签操作',font:'单张字体'}[popup.type]}</strong><Icon icon={X} name="关闭" onClick={close}/></div>
+      <div className="pop-title"><strong>{{style:'便签样式',stickers:'贴纸',more:'便签操作',font:'字体和字号'}[popup.type]}</strong><Icon icon={X} name="关闭" onClick={close}/></div>
       {popup.type==='style'&&<>
         <div className="choose-paper">{Object.entries(papers).map(([k,v])=><div key={k}>
           <Swatch kind={k} selected={kind===k} onClick={()=>previewPaper(k)}/><small>{v}</small></div>)}</div>
@@ -236,17 +297,31 @@ export function Paper({note:n,patch,settings,scale=1,raise,native=false,compact=
           action({stickers:[...n.stickers,a]});select(a.id)
         }}><Sticker type={s.id}/></button>)}
       </div>}
-      {popup.type==='font'&&<select aria-label="单张字体" value={n.font||''} onChange={e=>action({font:e.target.value||null})}>
-        <option value="">跟随设置</option>{Object.entries(fonts).map(([k,label])=><option key={k} value={k}>{label}</option>)}
-      </select>}
+      {popup.type==='font'&&<div className="note-typography">
+        <div>
+          <select aria-label="单张字体" value={n.font||''} onChange={e=>patch({font:e.target.value||null})}>
+            <option value="">跟随设置</option>{Object.entries(fonts).map(([k,label])=><option key={k} value={k}>{label}</option>)}
+          </select>
+          <button disabled={n.fontSize==null} onClick={()=>patch({fontSize:null})}>跟随默认字号</button>
+        </div>
+        <div>
+          <Icon name="减小字号" icon={Minus} disabled={size<=12} onClick={()=>setSize(size-1)}/>
+          <input type="range" aria-label="便签字号" min={12} max={48} value={size} aria-valuetext={size+' px'}
+            onChange={e=>setSize(e.target.valueAsNumber)}/>
+          <Icon name="增大字号" icon={Plus} disabled={size>=48} onClick={()=>setSize(size+1)}/>
+          <output>{size} px</output>
+        </div>
+      </div>}
       {popup.type==='more'&&<div className="menu-list">
         <button onClick={()=>action({locked:!locked})}><LockKey/>{locked?'解除固定':'固定位置'}</button>
-        {mini&&host&&<button onClick={()=>action({desktop:!n.desktop})}><Monitor/>{n.desktop?'收回独立便签':'在独立窗口打开'}</button>}
-        {host&&<button onClick={()=>action(mini?{top:!n.top}:{top:!n.top,desktop:true})}><PushPin/>{n.top?'取消桌面置顶':'在电脑桌面置顶'}</button>}
-        {!n.hidden&&<button onClick={()=>action({hidden:n.x>W/2?'right':'left'})}><SidebarSimple/>藏到侧边</button>}
+        {host&&<button onClick={()=>action(n.wallOnly?{top:true,wallOnly:false,desktop:true}:{top:!n.top})}><PushPin/>{n.top&&!n.wallOnly?'取消桌面置顶':'在电脑桌面置顶'}</button>}
+        {!n.hidden&&<div className="note-sides">
+          <button onClick={()=>action({hidden:'left'})}><SidebarSimple/>收至左侧</button>
+          <button onClick={()=>action({hidden:'right'})}><SidebarSimple/>收至右侧</button>
+        </div>}
         <button onClick={photo}><ImageSquare/>{n.image?'更换照片':'添加照片'}</button>
-        {n.image&&<button onClick={()=>action({image:null})}><X/>移除照片</button>}
-        <button onClick={menu('font')}><TextT/>单张字体</button>
+        {n.image&&<button onClick={()=>action({image:null,imageWidth:null})}><X/>移除照片</button>}
+        <button onClick={menu('font')}><TextT/>字体和字号</button>
         <button className="danger" onClick={()=>action({deleted:true,hidden:null})}><Trash/>移到回收站</button>
       </div>}
     </Popup>}

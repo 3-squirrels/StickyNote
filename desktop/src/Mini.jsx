@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react'
-import {ArrowLeft, BookOpenText, CalendarDots, CaretLeft, CaretRight, DotsThree, GearSix,
+import {ArrowLeft, BookOpenText, CalendarDots, DotsSix, DotsThree, ArrowsOutSimple, GearSix,
   MagnifyingGlass, Note, Plus, SidebarSimple, SquaresFour, Trash, X} from '@phosphor-icons/react'
 import {Paper,Icon,host} from './Paper'
 import {clamp} from './model'
@@ -39,79 +39,118 @@ function MiniMenu({close,go,open,drawer,wall}) {
   </div>
 }
 
-function moveCard(e,locked,save,hide) {
-  if(host||locked||e.button!==0||e.target.closest('textarea,input,button,select,.tools,.mini-menu'))return
-  e.preventDefault()
-  const box=e.currentTarget.getBoundingClientRect()
-  const dx=e.clientX-box.left,dy=e.clientY-box.top
-  function move(p) {
-    save({left:clamp(p.clientX-dx,-12,Math.max(0,innerWidth-box.width+12)),
-      top:clamp(p.clientY-dy,-10,Math.max(0,innerHeight-box.height+12))})
-  }
-  function end(p) {
-    window.removeEventListener('pointermove',move)
-    window.removeEventListener('pointerup',end)
-    window.removeEventListener('pointercancel',end)
-    if(p.type==='pointerup'&&(p.clientX<=10||p.clientX>=innerWidth-10)) {
-      hide(p.clientX<=10?'left':'right')
-      save(null)
-    }
-  }
-  window.addEventListener('pointermove',move)
-  window.addEventListener('pointerup',end)
-  window.addEventListener('pointercancel',end)
+const dimensions={width:328,height:324}
+function fitCard(rect) {
+  const width=clamp(rect.width,Math.min(288,innerWidth),innerWidth)
+  const height=clamp(rect.height,Math.min(252,innerHeight),innerHeight)
+  return {width,height,left:clamp(rect.left,0,innerWidth-width),top:clamp(rect.top,0,innerHeight-height)}
 }
 
-export function Mini({note,visible,choose,create,patch,settings,go,open,drawer,wall,focus}) {
-  const [menu,show]=useState(false)
-  const [pos,move]=useState(null)
-  const [direction,turn]=useState(0)
-  const index=visible.indexOf(note)
-  const total=visible.length
-  function flip(d) {
-    if(total>1) {
-      turn(d)
-      choose(visible[(index+d+total)%total])
+// In the browser all notes share a viewport. In Electron each has a native window.
+export function BrowserDesk({notes,level,bring,...props}) {
+  const slots=useRef(new Map())
+  const [,refresh]=useState(0)
+  useEffect(()=>{
+    const resized=()=>refresh(r=>r+1)
+    window.addEventListener('resize',resized)
+    return ()=>window.removeEventListener('resize',resized)
+  },[])
+  const positions=new Map()
+  const placed=[]
+  for(const note of notes){
+    const saved=note.browserRect
+    if(saved)positions.set(note.id,fitCard(saved))
+  }
+  for(const cached of [n=>slots.current.get(n.id),n=>n.autoRect]){
+    for(const note of notes){
+      const saved=cached(note)
+      if(!saved||positions.has(note.id))continue
+      const rect=fitCard(saved)
+      if(![...positions.values()].some(r=>Math.abs(r.left-rect.left)<32&&Math.abs(r.top-rect.top)<32))positions.set(note.id,rect)
+    }
+  }
+  for(const note of notes){
+    if(!positions.has(note.id)){
+      const arranged=[...positions.values()]
+      const {width,height}=dimensions
+      const center={left:(innerWidth-width)/2,top:(innerHeight-height)/2,...dimensions}
+      const candidates=[center]
+      for(const r of arranged) {
+        candidates.push({...dimensions,left:r.left+r.width,top:r.top},{...dimensions,left:r.left-width,top:r.top},
+          {...dimensions,left:r.left,top:r.top+r.height},{...dimensions,left:r.left,top:r.top-height})
+      }
+      const overlap=r=>arranged.reduce((total,b)=>total+
+        Math.max(0,Math.min(r.left+r.width,b.left+b.width)-Math.max(r.left,b.left))*
+        Math.max(0,Math.min(r.top+r.height,b.top+b.height)-Math.max(r.top,b.top)),0)
+      const rect=candidates.map(fitCard).sort((a,b)=>overlap(a)-overlap(b))[0]
+      if(!note.autoRect||note.autoRect.left!==rect.left||note.autoRect.top!==rect.top)placed.push([note.id,rect])
+      positions.set(note.id,rect)
     }
   }
   useEffect(()=>{
-    const reset=()=>move(null)
-    const key=e=>{
-      if(e.altKey&&e.key==='ArrowRight')flip(1)
-      if(e.altKey&&e.key==='ArrowLeft')flip(-1)
-    }
-    window.addEventListener('resize',reset)
-    window.addEventListener('keydown',key)
-    return ()=>{window.removeEventListener('resize',reset);window.removeEventListener('keydown',key)}
+    slots.current=positions
+    for(const [id,autoRect] of placed)props.patch(id,{autoRect})
   })
-  const tail=visible[(index+1)%total]
+  return notes.map((note,i)=>
+    <Mini {...props} key={note.id} note={note} bounds={positions.get(note.id)} zIndex={level[note.id]||i+1} raise={()=>bring(note.id)}/>)
+}
+
+export function Mini({note,create,patch,settings,go,open,drawer,wall,focus,bounds,zIndex,raise}) {
+  const [menu,show]=useState(false)
+  const [pos,move]=useState(null)
+  function start(e) {
+    const target=e.target
+    const resize=target.closest('.mini-resize')
+    if(!note||note.locked||e.button!==0||!e.isPrimary||!e.currentTarget.contains(target))return
+    if(!resize&&target.closest('button:not(.mini-grab),textarea,input,select,a,.tools,.sticker-edit,.mini-menu,.photo,.paper-pop'))return
+    e.preventDefault()
+    const el=e.currentTarget
+    const x=e.clientX,y=e.clientY
+    const send=(action,p)=>{
+      // Some pointer sources report (0, 0) for every screen coordinate.
+      const point=p.screenX||p.screenY?{x:p.screenX,y:p.screenY}
+        :{x:window.screenX+p.clientX,y:window.screenY+p.clientY}
+      host.gesture({action,...point})
+    }
+    if(host)send(resize?'resize':'move',e)
+    el.setPointerCapture(e.pointerId)
+    el.classList.add('dragging')
+    const rect=p=>{
+      const dx=p.clientX-x,dy=p.clientY-y
+      return fitCard(resize?{...bounds,width:bounds.width+dx,height:bounds.height+dy}
+        :{...bounds,left:bounds.left+dx,top:bounds.top+dy})
+    }
+    el.onpointermove=p=>host?send('change',p):move(rect(p))
+    el.onlostpointercapture=el.onpointercancel=el.onpointerup=p=>{
+      el.onpointermove=el.onlostpointercapture=el.onpointercancel=el.onpointerup=null
+      el.classList.remove('dragging')
+      const cancel=p.type!=='pointerup'
+      if(host){send(cancel?'cancel':'end',p);return}
+      move(null)
+      if(cancel||(!resize&&p.clientX===x&&p.clientY===y))return
+      const result=rect(p)
+      const hidden=!resize&&(result.left<=8?'left':result.left+result.width>=innerWidth-8?'right':null)
+      patch(note.id,hidden?{hidden}:{browserRect:result})
+    }
+  }
   const menuButton=<Icon icon={DotsThree} name="打开菜单" onClick={()=>show(true)}/>
   return <div className={'mini-window'+(host?' native':'')+(menu?' has-menu':'')}
-    style={pos||undefined} data-turn={direction} onAnimationEnd={e=>{if(e.animationName==='turn-sheet')turn(0)}}
-    onPointerDown={e=>moveCard(e,note?.locked,move,hidden=>note&&patch(note.id,{hidden}))}>
-    {note?<>
-      {total>1&&<div className={'mini-stack '+tail.style} aria-hidden><div className="surface"/></div>}
-      <Paper key={note.id} note={note} patch={p=>patch(note.id,p)} settings={settings}
+    style={host?undefined:{...(pos||bounds),zIndex}} onPointerDownCapture={raise} onPointerDown={start}>
+    {note?<Paper key={note.id} note={note} patch={p=>patch(note.id,p)} settings={settings}
         compact focus={focus===note.id} mini={{open,go}}>
         <div className="mini-top">
           <Today show={()=>go(1)}/>
           <Icon icon={Plus} name="新建便签" onClick={()=>create()}/>
           {menuButton}
-          {host&&<Icon icon={X} name="关闭窗口" onClick={()=>host.window('close')}/>}
+          {host&&<Icon icon={X} name={host.role==='note'?'收回便签墙':'关闭窗口'} onClick={()=>host.window('close')}/>}
         </div>
-        <div className="mini-bottom">
-          {total>1&&<>
-            <Icon name="上一张" icon={CaretLeft} onClick={()=>flip(-1)}/>
-            <button title="查找便签" className="page-num" onClick={()=>open('search')}>{index+1} / {total}</button>
-            <Icon name="下一张" icon={CaretRight} onClick={()=>flip(1)}/>
-          </>}
-        </div>
-      </Paper>
-    </>:<div className="mini-empty frost">
+        {!note.locked&&<>
+          <Icon icon={DotsSix} name="拖动便签" className="mini-grab"/>
+          <Icon icon={ArrowsOutSimple} name="调整便签大小" className="mini-resize"/>
+        </>}
+      </Paper>:<div className="mini-empty frost">
       <button className="primary" onClick={()=>create()}><Plus size={17}/>写张便签</button>
-      <button className="soft" onClick={()=>drawer('all')}>侧边收纳</button>
       {menuButton}
-      {host&&<Icon icon={X} name="关闭窗口" onClick={()=>host.window('close')}/>}
     </div>}
     {menu&&<MiniMenu {...{go,open,wall,drawer}} close={()=>show(false)}/>}
   </div>
