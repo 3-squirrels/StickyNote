@@ -11,7 +11,7 @@ async function checkCorners(card) {
     const add = box(sheet.querySelector('.mini-top [aria-label="新建便签"]'))
     const actions = [...sheet.querySelectorAll('.mini-top .note-window-actions button')]
     const obstacles = [...sheet.querySelectorAll('.mini-date, .lock .fastener'), ...actions]
-    const buttons = [...sheet.querySelectorAll('button')]
+    const buttons = [...sheet.querySelectorAll('button:not(.decal, .decal-handle)')]
     const bottomLeft = buttons.filter(el => {
       const r = box(el)
       return r.left >= paper.left && r.left < paper.left + paper.width / 3 &&
@@ -66,11 +66,19 @@ async function toggleSnow(card, enabled) {
   if (enabled) {
     await card.locator('.snow-cap').waitFor()
     await card.locator('.snow-fall').waitFor({ state: 'attached' })
-    const sizes = await card.locator('.snow-particle:visible > svg').evaluateAll(flakes => flakes.map(f => f.clientWidth))
+    const particles = card.locator('.snow-particle:visible')
+    const wide = (await card.boundingBox()).width > 420
+    assert.equal(await particles.count(), wide ? 36 : 26)
+    const sizes = await particles.locator('svg').evaluateAll(flakes => flakes.map(f => f.clientWidth))
+    assert.equal(sizes.length, wide ? 9 : 7)
+    assert.ok(Math.max(...sizes) <= 24, '最大雪花不超过 24 像素')
     assert.ok(new Set(sizes).size >= 3 && Math.max(...sizes) >= 2 * Math.min(...sizes), '雪花应有明显的大小变化')
+    const durations = await particles.evaluateAll(items => items.map(el =>
+      el.getAnimations().find(a => a.animationName === 'note-snowfall').effect.getTiming().duration))
+    assert.ok(new Set(durations).size > 1 && durations.every(ms => ms >= 8000 && ms <= 14000), '雪花应慢速错落飘下')
     await checkCorners(card)
   } else {
-    await card.locator('.note-snow, .snow-fall, .snow-cap').first().waitFor({ state: 'detached' })
+    await card.locator('.note-snow, .snow-fall, .snow-cap, .sticker-snow').first().waitFor({ state: 'detached' })
   }
 }
 
@@ -82,7 +90,7 @@ async function layerScarf(page, card, scarf) {
   }, y)
   const from = await point(scarf, 51)
   assert.equal(from.hit, 'santa-scarf')
-  const to = await point(card.locator('[data-type="santa"] > svg'), 87)
+  const to = await point(card.locator('[data-type="santa"] > .doodle-sticker'), 87)
   await page.mouse.move(from.x, from.y)
   await page.mouse.down()
   await page.mouse.move(to.x, to.y, { steps: 6 })
@@ -91,7 +99,7 @@ async function layerScarf(page, card, scarf) {
   assert.equal(opening.hit, 'santa')
   await page.mouse.click(opening.x, opening.y)
   await card.locator('.decal.editing[data-type="santa"]').waitFor()
-  assert.equal((await point(card.locator('[data-type="santa-scarf"] svg'), 51)).hit, 'santa-scarf')
+  assert.equal((await point(card.locator('[data-type="santa-scarf"] > .doodle-sticker'), 51)).hit, 'santa-scarf')
 }
 
 async function stickers(page, card) {
@@ -124,6 +132,15 @@ async function stickers(page, card) {
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('sticky-v1')).notes[0].stickers.length === 6)
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('sticky-v1')).notes[0])
   assert.deepEqual(saved.stickers.map(s => s.type), types)
+}
+
+async function checkStickerSnow(card, count) {
+  const covered = card.locator('.decal:has(.sticker-snow path[d^="M"])')
+  await covered.nth(count - 1).waitFor({ state: 'attached' })
+  const caps = card.locator('.decal .sticker-snow')
+  assert.equal(await caps.count(), count)
+  assert.ok(await caps.evaluateAll(items => items.every(el =>
+    el.getAttribute('aria-hidden') === 'true' && getComputedStyle(el).pointerEvents === 'none')))
 }
 
 async function reminder(page, card) {
@@ -171,9 +188,31 @@ async function exercise(page) {
   await toggleSnow(small, false)
   await large.locator('.snow-cap').waitFor()
   await stickers(page, small)
+  await toggleSnow(small, true)
+  await checkStickerSnow(small, 6)
+  // Wait for an actual landing and growth of the existing contour, not a timer.
+  const edge = await small.locator('.sticker-snow path').first().elementHandle()
+  const start = await edge.getAttribute('d')
+  await small.locator('.snow-particle[data-landed]').first().waitFor({state:'attached', timeout:16000})
+  await page.waitForFunction(({edge, start}) => edge.getAttribute('d') !== start, {edge, start})
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await small.locator('.snow-particle[data-landed]').first().waitFor({state:'detached'})
+  assert.ok(await edge.evaluate(path => path.getBBox().height > 0))
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await toggleSnow(small, false)
+  // Unlike the Christmas SVGs, these two stickers come from separate sprite sheets.
+  for (const [group, name] of [['果冻', '果冻 · 趴趴睡'], ['锅小酥', '锅小酥 · 打招呼']]) {
+    await large.hover()
+    await button(large, '贴纸').click()
+    await button(page.locator('.sticker-groups'), group).click()
+    await button(page.locator('.choose-sticker'), name).click()
+    await button(large, '完成').click()
+  }
+  await checkStickerSnow(large, 2)
   await reminder(page, large)
   await page.reload()
   await large.locator('.snow-cap').waitFor()
+  await checkStickerSnow(large, 2)
   assert.equal(await small.locator('.note-snow').count(), 0)
   assert.equal(await small.locator('.decal').count(), 6)
   assert.equal(await small.locator('.paper-body').inputValue(), '平安夜')
@@ -203,12 +242,12 @@ async function run() {
       settings: { font: 'system', size: 26, opacity: 95, paper: 'butter', animate: true, character: 'orange' },
       notes: [
         { ...note, id: 'small', style: 'butter', browserRect: { left: 72, top: 80, width: 288, height: 252 } },
-        { ...note, id: 'large', style: 'grid', browserRect: { left: 440, top: 60, width: 420, height: 376 } }
+        { ...note, id: 'large', style: 'grid', browserRect: { left: 440, top: 60, width: 480, height: 376 } }
       ]
     })
     await page.goto('http://127.0.0.1:' + server.httpServer.address().port)
     await exercise(page)
-    console.log('便签按钮位置、纸张即时保存、独立飘雪、清除积雪、圣诞贴纸、圣诞老人提醒和重新加载测试通过')
+    console.log('便签按钮位置、纸张即时保存、独立飘雪、贴纸积雪、清除积雪、圣诞贴纸、圣诞老人提醒和重新加载测试通过')
   } finally {
     await browser?.close()
     await server.close()

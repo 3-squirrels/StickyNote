@@ -1,5 +1,6 @@
-import React, {memo, useState} from 'react'
+import React, {memo, useEffect, useRef, useState} from 'react'
 import {Snowflake} from '@phosphor-icons/react'
+import {radius} from './snowProfile'
 import './snow.css'
 
 // The cap sits above the paper edge but behind the pin, tape and date.
@@ -19,11 +20,11 @@ function SnowCap() {
   </svg>
 }
 
-// Spread the larger crystals apart even on small sheets showing only the first six.
+// The first seven crystals are visible on narrow sheets. Space the larger ones apart.
 const crystals = [
-  {left:9, size:15}, {left:69, size:27}, {left:39, size:19},
-  {left:89, size:13}, {left:23, size:30}, {left:55, size:22},
-  {left:79, size:18}, {left:32, size:25}
+  {left:9, size:15}, {left:67, size:22}, {left:39, size:18},
+  {left:91, size:12}, {left:23, size:24}, {left:53, size:20},
+  {left:79, size:16}, {left:32, size:21}, {left:60, size:14}
 ]
 
 // Negative delays make the first frame snowy. Keep the same flakes through
@@ -35,7 +36,7 @@ function flakes() {
     const index=crystal ? i/4 : i
     const size=crystal?.size ?? 2+(i%3)
     const left=crystal?.left ?? 3+(i*41%94)
-    const seconds=5+((13*i)%17)*.35
+    const seconds=8+((7*i)%17)*.375
     const phase=(index*(crystal ? .382 : .618)+offset)%1
     return <span key={i} className="snow-particle" style={{
       left:left+'%', width:size, marginLeft:-size/2,
@@ -47,10 +48,85 @@ function flakes() {
   })
 }
 
-export default memo(function Snow() {
+// CSS handles flight. Sample just the visible flakes on snowy sheets with stickers.
+// Read bounds together before writing to the DOM so dragging doesn't force reflow.
+function watchLandings(fall, surfaces) {
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
+  const drops = Array.from(fall.children, el => ({el}))
+  let frame, previous = 0
+  function tick(now) {
+    frame = requestAnimationFrame(tick)
+    if (now - previous < 70 || !surfaces.size) return
+    const elapsed = Math.min(100, now - previous)
+    previous = now
+    const origin = fall.getBoundingClientRect().top
+    const targets = Array.from(surfaces, ([el, layer]) => {
+      const {left, top, width} = el.getBoundingClientRect()
+      return {layer, x:left + width/2, y:top - origin + width/2, scale:width/112, hits:0}
+    })
+    for (const drop of drops) {
+      const rect = drop.el.getBoundingClientRect()
+      if (!rect.width) continue
+      const x = rect.left + rect.width/2, y = rect.top - origin + rect.width*.85
+      const last = drop.y
+      drop.y = y
+      if (last == null || y < last) drop.landed = false
+      if (drop.landed || last == null || y <= last) continue
+      let first, highest = Infinity
+      for (const target of targets) {
+        const col = radius + Math.round((x - target.x) / target.scale)
+        const surface = target.layer.top[col]
+        if (!Number.isFinite(surface)) continue
+        const edge = target.y + (surface - target.layer.depth*3) * target.scale
+        if (last <= edge && edge <= y && edge < highest) {
+          first = target
+          highest = edge
+        }
+      }
+      if (first) {
+        first.hits += rect.width >= 10 ? .09 : .04
+        drop.landed = true
+      }
+    }
+    for (const drop of drops) drop.el.toggleAttribute('data-landed', !!drop.landed)
+    for (const {layer, hits} of targets) {
+      if (layer.depth >= 1) continue
+      // Fine powder keeps sparse areas growing between individual hits.
+      layer.target = Math.min(1, layer.target + elapsed/33000 + hits)
+      layer.depth = Math.min(layer.target, layer.depth + elapsed/10000)
+      const step = Math.floor(layer.depth*60)
+      if (step !== layer.step) {
+        layer.step = step
+        layer.paint(step/60)
+      }
+    }
+  }
+  function update() {
+    cancelAnimationFrame(frame)
+    for (const drop of drops) {
+      drop.y = null
+      drop.el.removeAttribute('data-landed')
+    }
+    for (const layer of surfaces.values()) layer.paint(reduced.matches ? 1 : layer.depth)
+    if (!reduced.matches) frame = requestAnimationFrame(tick)
+  }
+  update()
+  reduced.addEventListener('change', update)
+  return () => {
+    cancelAnimationFrame(frame)
+    reduced.removeEventListener('change', update)
+    for (const drop of drops) drop.el.removeAttribute('data-landed')
+  }
+}
+
+export default memo(function Snow({surfaces, hasStickers}) {
   const [particles]=useState(flakes)
+  const fall=useRef(null)
+  useEffect(()=>{
+    if(hasStickers) return watchLandings(fall.current, surfaces)
+  },[hasStickers, surfaces])
   return <div className="note-snow" aria-hidden="true">
-    <div className="snow-fall">{particles}</div>
+    <div className="snow-fall" ref={fall}>{particles}</div>
     <SnowCap/>
   </div>
 })

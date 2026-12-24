@@ -97,7 +97,7 @@
 .decal.editing{outline:1.5px dashed #54433295;outline-offset:2px;border-radius:9px;z-index:2}
 /* Keep the scarf in front, but let the exposed face underneath be dragged. */
 .decal[data-type="santa-scarf"]{z-index:3;pointer-events:none}
-.decal[data-type="santa-scarf"] path{pointer-events:visiblePainted}
+.decal[data-type="santa-scarf"] .doodle-sticker path{pointer-events:visiblePainted}
 .decal-handle{position:absolute;z-index:5;transform:translate(-50%,-50%);display:grid;place-items:center;width:22px;height:22px;border-radius:50%;color:var(--ink);background:var(--paper-white);box-shadow:0 0 0 1px #48342020,0 2px 5px #48342026;touch-action:none;cursor:grab}
 .decal-handle svg{pointer-events:none}
 .decal-handle:is(:hover,:active,:focus-visible){background:var(--accent)}

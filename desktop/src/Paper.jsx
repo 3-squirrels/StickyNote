@@ -5,6 +5,7 @@ import {BookOpenText, GearSix, SlidersHorizontal, ArrowCounterClockwise, ArrowsO
 import {Sticker} from './Doodles'
 import {stickerGroups} from './stickers'
 import Snow from './Snow'
+import StickerSnow from './StickerSnow'
 import FontPicker from './FontPicker'
 import {clamp,face,papers,placeSticker,stickerAngle,stickerMin,stickerMax,
   stickerPosition,stickerSize,stickerTransform,toggleList} from './model'
@@ -118,7 +119,7 @@ function Photo({note,patch,replace}) {
   </div>
 }
 
-function Decal({sticker,active,select,adjust,scale}) {
+function Decal({sticker,active,select,adjust,scale,surfaces}) {
   const [draft,preview]=useState(null)
   const {id,type,x,y,size,angle}={...sticker,...draft}
   const width=size*scale
@@ -177,7 +178,10 @@ function Decal({sticker,active,select,adjust,scale}) {
   return <>
     <button type="button" className={'decal'+(active?' editing':'')} data-type={type} aria-label="调整贴纸"
       style={{left:x+'%',top:y+'%',width,transform:'translate(-50%,-50%) rotate('+angle+'deg)'}}
-      onPointerDown={e=>start('move',e)} onClick={()=>select(id)}><Sticker type={type}/></button>
+      onPointerDown={e=>start('move',e)} onClick={()=>select(id)}>
+      <Sticker type={type}/>
+      {surfaces&&<StickerSnow surfaces={surfaces} type={type} angle={angle}/>}
+    </button>
     {active&&<>{handle('angle')}{handle('size')}</>}
   </>
 }
@@ -314,6 +318,7 @@ function Popup({anchor,close,children}) {
   return createPortal(<div ref={el} className="paper-pop frost" data-popup={anchor.type} style={style} onPointerDown={e=>e.stopPropagation()}>{children}</div>,document.body)
 }
 export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
+  const [surfaces]=useState(()=>new Map())
   const [popup,show]=useState(null)
   const [active,select]=useState(null)
   const [group,choose]=useState(stickerGroups[0])
@@ -355,7 +360,7 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
   return <article ref={sheet} style={style} className={['sheet',kind,'compact',n.image?'with-image':'',!locked?'unlocked':'',popup?'opened':''].join(' ')}
     onContextMenu={e=>{if(!e.target.closest('input,textarea'))menu('more')(e)}}>
     <div className="surface"/><div className="paper-layer"/>
-    {n.snow===true&&<Snow/>}
+    {n.snow===true&&<Snow surfaces={surfaces} hasStickers={n.stickers.length>0}/>}
     <button className="lock" title={locked?'解除固定':'固定位置'} aria-label={locked?'解除固定':'固定位置'} onClick={toggleLock}>
       <Decoration kind={kind}/>{locked&&<LockKey className="locked-symbol" size={16} weight="fill"/>}
     </button>
@@ -377,7 +382,7 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
         <textarea className="paper-body" rows={1} aria-label="便签正文" spellCheck={false} value={n.text}
           placeholder="写点什么…" onChange={e=>patch({text:e.target.value})}/>}
     </div>
-    {n.stickers.map(s=><Decal key={s.id} sticker={s} active={active===s.id}
+    {n.stickers.map(s=><Decal key={s.id} sticker={s} active={active===s.id} surfaces={n.snow===true?surfaces:null}
       select={select} adjust={adjust} scale={mini ? 0.68 : 1}/>)}
     {selected&&<div className="sticker-edit frost">
       <Icon name="缩小" icon={Minus} onClick={()=>adjust(active,{size:stickerSize(selected.size-10)})}/>

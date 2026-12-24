@@ -67,8 +67,13 @@ async function exercise() {
         const snow = await el('.snow-toggle[aria-pressed="false"]')
         snow.click()
         await wait(async () => (await host.load()).note.snow,'child snow saved')
+        await click('.tools [aria-label="贴纸"]')
+        await click('.sticker-groups [data-group="christmas"]')
+        await click('.choose-sticker [aria-label="圣诞老人"]')
+        await click('.sticker-edit [aria-label="完成"]')
       }
       await el('.snow-cap')
+      await el('.decal[data-type="santa"] .sticker-snow path[d^="M"]')
       const source = crypto.randomUUID()
       await host.send({type:'patch-note',id:note.id,patch:{title},source,seq:1})
       await wait(async () => (await host.load()).acks?.[note.id]?.[source]===1,'child edit acknowledgement')
