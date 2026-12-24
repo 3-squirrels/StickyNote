@@ -4,7 +4,7 @@
 
 ## StickyNote Studio
 
-`desktop/` 使用 Tauri 2 和 Rust 提供桌面窗口、托盘、文件读写与更新功能，界面沿用 React 和 Vite。此分支的 Tauri 版尚未发布。要预览改动，请从源码运行。
+`desktop/` 使用 Tauri 2 和 Rust 提供桌面窗口、托盘、文件读写与更新功能，界面沿用 React 和 Vite。可从 [GitHub Releases](https://github.com/3-squirrels/StickyNote/releases/latest) 下载 Windows x64 或 Apple 芯片 Mac 版。
 
 ### 从源码启动
 
@@ -94,7 +94,9 @@ cd ..
 
 ### 安装与更新
 
-待 Tauri 版发布后，可在 [GitHub Releases](https://github.com/3-squirrels/StickyNote/releases) 核对版本和附件。启用更新的构建会在启动约 10 秒后自动检查，之后每 12 小时检查一次。也可以从「便签设置 → … → 检查更新」或托盘、菜单栏手动检查。离线时仍可正常使用便签。
+从 v0.4.3 及更早的 Electron 版本升级到 v0.5.0 时，请先退出旧版，再手动安装一次新版。首次启动后请核对原有便签和设置，确认数据完整后再清理旧版。
+
+启用更新的构建会在启动约 10 秒后自动检查，之后每 12 小时检查一次。也可以从「便签设置 → … → 检查更新」或托盘、菜单栏手动检查。离线时仍可正常使用便签。
 
 - **Windows x64** 初次安装使用 `StickyNote-Setup-版本号.exe`。后续更新要求应用内置对应的更新公钥，默认本地 Windows 构建未启用更新。点「立即更新」后下载安装包，验证签名并保存数据后再安装。下载中选「稍后安装」可继续编辑，同一次运行中可从「检查更新」查看进度。正常退出不会自动安装。
 - **Apple 芯片 Mac** 打开 `StickyNote-版本号-mac-arm64.dmg`，将 StickyNote Studio 拖入「应用程序」。收到更新提醒后点「前往下载」，退出应用再用新版替换。当前构建流程使用临时签名，尚未配置 Apple Developer ID 签名或公证。首次打开可能受系统限制，参阅 [Apple 关于安全打开应用的说明](https://support.apple.com/zh-cn/102445)。
