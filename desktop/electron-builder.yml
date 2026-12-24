@@ -12,6 +12,16 @@ nsis:
   oneClick: true
   perMachine: false
   deleteAppDataOnUninstall: false
+mac:
+  icon: build/icon.png
+  category: public.app-category.productivity
+  target:
+    - target: dmg
+      arch: [arm64]
+  identity: '-'
+  hardenedRuntime: false
+  notarize: false
+  artifactName: StickyNote-${version}-mac-${arch}.${ext}
 publish:
   provider: github
   owner: 3-squirrels

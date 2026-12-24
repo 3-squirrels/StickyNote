@@ -5,7 +5,8 @@ import { host } from './Paper'
 import './updates.css'
 
 const messages = {
-  unsupported: ['当前版本不支持更新', '预览版和便携版不会联网检查。安装 Windows 正式版后即可收到提醒。'],
+  unsupported: ['当前版本不支持更新', '预览版和便携版不会联网检查。安装正式版后即可收到提醒。'],
+  macDownload: ['发现新版本', '下载 Apple 芯片版后，退出 StickyNote Studio，将新版拖入「应用程序」文件夹并替换旧版。', '前往下载'],
   checking: ['正在检查更新', '正在连接 GitHub Releases…'],
   latest: ['已是最新版本', '有新版本时，会在这里提醒你。'],
   available: ['发现新版本', '下载完成后将自动保存并重启。便签、笔记和设置都会保留。', '立即更新'],
@@ -25,9 +26,9 @@ function Prompt({ state }) {
     return () => el.close()
   }, [])
   const { phase, current, version, progress } = state
-  const blocked = ['available', 'ready', 'save-error'].includes(phase) &&
+  const blocked = !state.manualDownload && ['available', 'ready', 'save-error'].includes(phase) &&
     document.querySelector('.sp-editor[open], .preferences[data-changed="true"]')
-  const [title, text, action] = messages[blocked ? 'draft' : phase]
+  const [title, text, action] = messages[blocked ? 'draft' : state.manualDownload && phase === 'available' ? 'macDownload' : phase]
   const dismiss = () => host.update('dismiss')
   return <dialog ref={dialog} className="update-dialog" aria-labelledby="update-title" aria-describedby="update-info"
     onCancel={e => { e.preventDefault(); dismiss() }}>

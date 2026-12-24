@@ -1,4 +1,4 @@
-// Run explicitly with node tests/native-smoke.cjs on a Windows machine with Electron installed.
+// Run with node tests/native-smoke.cjs on Windows or macOS with Electron installed.
 // This fixture does not load the real UI, register shortcuts or touch the user's notes.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
@@ -56,6 +56,12 @@ async function exercise(BrowserWindow) {
     return win
   }
   const main = await nextWindow('main')
+  assert.equal(await js(main, 'stickyHost.platform'), process.platform)
+  if (process.platform === 'darwin') {
+    const menu = require('electron').Menu.getApplicationMenu()
+    const roles = menu.items.flatMap(item => item.submenu.items.map(entry => entry.role?.toLowerCase()))
+    for (const role of ['copy', 'paste', 'selectall', 'undo', 'quit']) assert.ok(roles.includes(role), role)
+  }
   assert.equal(await js(main, 'stickyHost.load()'), null)
   assert.equal(await js(main, 'stickyHost.importLegacy()'), null)
   assert.equal(await js(main, 'stickyHost.update("status").then(s=>s.phase)'), 'unsupported')
@@ -332,7 +338,12 @@ async function exercise(BrowserWindow) {
   assert.deepEqual(topNote.getBounds(), resizedTop)
   topRect = resizedTop
   await new Promise(resolve => setTimeout(resolve, 120))
-  pointerOverride = { x: topRect.x + 100, y: primary.bounds.y }
+  if (process.platform === 'darwin' && area.y > primary.bounds.y) {
+    pointerOverride = { x: topRect.x + 100, y: primary.bounds.y }
+    await new Promise(resolve => setTimeout(resolve, 180))
+    assert.equal(topNote.isAlwaysOnTop(), false)
+  }
+  pointerOverride = { x: topRect.x + 100, y: process.platform === 'darwin' ? area.y : primary.bounds.y }
   await waitFor(() => topNote.isAlwaysOnTop())
   pointerOverride = { x: topRect.x + 100, y: topRect.y + 100 }
   await new Promise(resolve => setTimeout(resolve, 400))

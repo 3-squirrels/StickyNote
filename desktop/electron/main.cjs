@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, screen, session, shell, Tray } = require('electron')
+const { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, session, shell, Tray } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
@@ -7,6 +7,7 @@ const { jsonStore, validStudio, validGeometry, fit, sideAt, topDockHit, placeNot
 const { createUpdates } = require('./updates.cjs')
 
 const name = 'StickyNote Studio'
+const mac = process.platform === 'darwin'
 const dist = path.join(__dirname, '../dist')
 const icon = path.join(dist, 'app.ico')
 const index = path.join(dist, 'index.html')
@@ -109,9 +110,12 @@ function acceptState(next) {
 function spawn(role, id, payload, options, focus = false) {
   const isMain = role === 'main'
   const win = new BrowserWindow({
-    title: name, icon, show: false, frame: false, autoHideMenuBar: true,
+    title: name, show: false, frame: false,
+    ...(mac
+      ? { acceptFirstMouse: true, hiddenInMissionControl: role === 'bookmarks' || role === 'reminder' }
+      : { icon, autoHideMenuBar: true, skipTaskbar: !isMain }),
     backgroundColor: '#00000000',
-    transparent: true, hasShadow: false, skipTaskbar: !isMain,
+    transparent: true, hasShadow: false,
     maximizable: false, minimizable: isMain, fullscreenable: false,
     resizable: false,
     ...options,
@@ -378,8 +382,9 @@ function pollTopNotes() {
     const dock = record.topDock
     if (!dock || record.drag || win.webContents.isLoading()) continue
     const rect = win.getBounds()
-    const display = screen.getDisplayMatching(rect).bounds
-    const hit = topDockHit(point, rect, display, dock.expanded)
+    const display = screen.getDisplayMatching(rect)
+    // On macOS the first pixels of the display belong to the menu bar.
+    const hit = topDockHit(point, rect, mac ? display.workArea : display.bounds, dock.expanded)
     if (dock.suppressed) {
       if (!hit) dock.suppressed = false
       continue
@@ -538,26 +543,35 @@ function showReminder(due) {
 }
 
 function setupUpdates() {
-  const installed = app.isPackaged && !isolated && process.platform === 'win32' &&
+  const installed = app.isPackaged && !isolated
+  const windowsFeed = installed && process.platform === 'win32' &&
     fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))
-  updates = createUpdates({
-    current: app.getVersion(),
-    updater: installed ? require('electron-updater').autoUpdater : null,
-    // A floating editor may still be waiting for its last change to reach
-    // the main renderer's snapshot when the download finishes.
-    prepareInstall: () => !!state && !rejectedSave && !pendingEdits.size && flushStudio() && writeGeometry(),
-    notify(data) {
-      emit(main, { type: 'update-status', data })
-      if (!data.visible && layout.folded) main.hide()
-      if (data.phase === 'available' && data.visible && tray && (!main.isVisible() || main.isMinimized())) {
-        tray.displayBalloon({
-          title: 'StickyNote 有新版本',
-          content: '点击查看 v' + data.version + '，可选择立即更新或稍后再说。'
-        })
-      }
+  const current = app.getVersion()
+  function notify(data) {
+    if (main.isDestroyed()) return
+    emit(main, { type: 'update-status', data })
+    if (!data.visible && layout.folded) main.hide()
+    if (data.phase === 'available' && data.visible && (!main.isVisible() || main.isMinimized())) {
+      if (mac) show(main, false)
+      else if (windowsFeed) tray?.displayBalloon({
+        title: 'StickyNote 有新版本',
+        content: '点击查看 v' + data.version + '，可选择立即更新或稍后再说。'
+      })
     }
-  })
-  if (installed) {
+  }
+  if (mac && installed) {
+    const { createMacUpdates } = require('./macUpdates.cjs')
+    updates = createMacUpdates({ current, notify })
+  } else {
+    updates = createUpdates({
+      current, notify,
+      updater: windowsFeed ? require('electron-updater').autoUpdater : null,
+      // A floating editor may still be waiting for its last change to reach
+      // the main renderer's snapshot when the download finishes.
+      prepareInstall: () => !!state && !rejectedSave && !pendingEdits.size && flushStudio() && writeGeometry()
+    })
+  }
+  if (windowsFeed || (mac && installed)) {
     main.once('ready-to-show', () => {
       setTimeout(() => updates.check(), 10000).unref()
       setInterval(() => updates.check(), 12 * 60 * 60 * 1000).unref()
@@ -565,27 +579,71 @@ function setupUpdates() {
   }
 }
 
+function newNote() {
+  emit(main, { type: 'new-note', desktop: true })
+}
+
+function openPanel(panel) {
+  show(main)
+  emit(main, { type: 'navigate', panel })
+}
+
+function checkUpdates() {
+  show(main)
+  updates.command('check')
+}
+
+function setupMacMenu() {
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: name, submenu: [
+      { role: 'about' },
+      { label: '检查更新', click: checkUpdates },
+      { label: '设置…', accelerator: 'Command+,', click: () => openPanel('settings') },
+      { type: 'separator' },
+      { role: 'services' },
+      { type: 'separator' },
+      { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' },
+      { type: 'separator' },
+      { role: 'quit' }
+    ] },
+    { label: '便签', submenu: [
+      { label: '新建桌面便签', accelerator: 'Command+N', click: newNote },
+      { label: '全部便签', accelerator: 'Command+F', click: () => openPanel('search') },
+      { label: '侧边收纳', click: () => openPanel('side') },
+      { label: '回收站', click: () => openPanel('trash') },
+      { type: 'separator' },
+      { role: 'close' }
+    ] },
+    { role: 'editMenu' },
+    { role: 'windowMenu' }
+  ]))
+}
+
 function setupTray() {
-  const newNote = () => emit(main, { type: 'new-note', desktop: true })
-  const openPanel = panel => {
-    show(main)
-    emit(main, { type: 'navigate', panel })
-  }
-  tray = new Tray(icon)
+  const shortcut = mac ? 'Command+Option+N' : 'CommandOrControl+Alt+N'
+  const registered = globalShortcut.register(shortcut, newNote)
+  const hint = mac ? '    ⌥⌘N' : '    Ctrl+Alt+N'
+  if (mac) {
+    const image = nativeImage.createFromPath(path.join(dist, 'trayTemplate.png'))
+    if (image.isEmpty()) throw Error('无法载入菜单栏图标')
+    image.setTemplateImage(true)
+    tray = new Tray(image)
+  } else tray = new Tray(icon)
   tray.setToolTip(name)
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: '打开主窗口', click: openMain },
-    { label: '新建桌面便签    Ctrl+Alt+N', click: newNote },
+    { label: '新建桌面便签' + (registered ? hint : ''), click: newNote },
     { label: '全部便签', click: () => openPanel('search') },
     { label: '侧边收纳', click: () => openPanel('side') },
     { label: '回收站', click: () => openPanel('trash') },
     { type: 'separator' },
-    { label: '检查更新', click: () => { show(main); updates.command('check') } },
+    { label: '检查更新', click: checkUpdates },
     { label: '退出', click: () => app.quit() }
   ]))
-  tray.on('double-click', openMain)
-  tray.on('balloon-click', () => show(main))
-  globalShortcut.register('CommandOrControl+Alt+N', newNote)
+  if (!mac) {
+    tray.on('double-click', openMain)
+    tray.on('balloon-click', () => show(main))
+  }
 }
 
 async function choose(win, label, extensions) {
@@ -704,7 +762,7 @@ function fitWindows() {
 }
 
 function start() {
-  Menu.setApplicationMenu(null)
+  if (!mac) Menu.setApplicationMenu(null)
   setupSession()
   setupIPC()
   state = store.read()
@@ -718,9 +776,10 @@ function start() {
   main = spawn('main', '', null, anchor, true)
   main.setBounds(anchor)
   setupUpdates()
+  if (mac) setupMacMenu()
   attachWindowDrag(main)
   main.on('close', event => {
-    if (!quitting && (tray || headless)) {
+    if (!quitting && (tray || mac || headless)) {
       event.preventDefault()
       restorePopover(windows.get(main.webContents), true)
       main.hide()
@@ -729,7 +788,12 @@ function start() {
       setImmediate(() => app.quit())
     }
   })
-  main.once('ready-to-show', () => reconcile(true))
+  main.once('ready-to-show', () => {
+    reconcile(true)
+    // Ignore the initial launch activation. Later Dock clicks must also work
+    // when the only visible windows are non-focusable edge bookmarks.
+    if (mac && !headless) app.on('activate', openMain)
+  })
   if (!isolated) {
     try { setupTray() } catch (error) { console.error('托盘不可用', error) }
   }
@@ -739,11 +803,10 @@ function start() {
   app.once('will-quit', () => clearInterval(topTimer))
 }
 
-if (!app.requestSingleInstanceLock()) {
+if (!headless && !app.requestSingleInstanceLock()) {
   app.quit()
 } else {
   app.on('second-instance', openMain)
-  app.on('activate', openMain)
   app.on('before-quit', event => {
     if (!flushStudio()) {
       event.preventDefault()

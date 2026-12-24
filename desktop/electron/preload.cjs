@@ -6,6 +6,7 @@ const role = argument('--sticky-role=')
 
 contextBridge.exposeInMainWorld('stickyHost', {
   role,
+  platform: process.platform,
   id: argument('--sticky-id='),
   load: invoke('load'),
   save: invoke('save'),
