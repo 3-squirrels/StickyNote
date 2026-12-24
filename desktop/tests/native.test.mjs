@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import support from '../electron/support.cjs'
+import { edgeHeight, topEdges } from '../electron/topEdges.mjs'
 
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sticky-native-'))
@@ -105,15 +106,38 @@ test('侧边书签保留拖动高度，展开和屏幕缩小时仍在可用区�
   }
 })
 
-test('顶部收起仅在对应屏幕上沿唤出，展开后覆盖便签与顶部任务栏间隙', () => {
+test('顶部仅从可见纸边唤出，展开后覆盖便签与顶部任务栏间隙', () => {
   const display = { x: -1440, y: -900, width: 1440, height: 900 }
   const rect = { x: -1000, y: -860, width: 328, height: 324 }
-  assert.equal(support.topDockHit({ x: -900, y: -900 }, rect, display, false), true)
-  assert.equal(support.topDockHit({ x: -900, y: -897 }, rect, display, false), false)
-  assert.equal(support.topDockHit({ x: -1100, y: -900 }, rect, display, false), false)
-  assert.equal(support.topDockHit({ x: -900, y: -880 }, rect, display, true), true)
-  assert.equal(support.topDockHit({ x: -900, y: -700 }, rect, display, true), true)
-  assert.equal(support.topDockHit({ x: -900, y: -536 }, rect, display, true), false)
+  const edge = topEdges([{ id: 'only', ...rect }]).get('only')
+  assert.deepEqual(edge, { left: 24, width: 280 })
+  assert.equal(support.topDockHit({ x: -900, y: -900 }, rect, display, edge), false)
+  assert.equal(support.topDockHit({ x: -976, y: -860 }, rect, display, edge), true)
+  assert.equal(support.topDockHit({ x: -900, y: -861 + edgeHeight }, rect, display, edge), true)
+  assert.equal(support.topDockHit({ x: -900, y: -860 + edgeHeight }, rect, display, edge), false)
+  assert.equal(support.topDockHit({ x: -977, y: -860 }, rect, display, edge), false)
+  assert.equal(support.topDockHit({ x: -696, y: -860 }, rect, display, edge), false)
+  assert.equal(support.topDockHit({ x: -900, y: -880 }, rect, display, null), true)
+  assert.equal(support.topDockHit({ x: -900, y: -700 }, rect, display, null), true)
+  assert.equal(support.topDockHit({ x: -900, y: -536 }, rect, display, null), false)
+})
+
+test('重叠的顶部便签各自露出可单独悬停的纸边', () => {
+  for (const rects of [
+    Array.from({length:4}, (_,id)=>({id,x:90,width:328})),
+    [[118,420],[297,288],[73,328],[113,402]].map(([x,width],id)=>({id,x,width}))
+  ]) {
+    const edges = topEdges(rects)
+    for (const rect of rects) {
+      const edge = edges.get(rect.id)
+      assert.ok(edge.left >= 24 && edge.width >= 40 && edge.left + edge.width <= rect.width - 24)
+      for (const offset of [0,edge.width-1]) {
+        const point = {x:rect.x+edge.left+offset,y:5}
+        const hits = rects.filter(r=>support.topDockHit(point,{...r,y:0},{y:0},edges.get(r.id)))
+        assert.deepEqual(hits,[rect])
+      }
+    }
+  }
 })
 
 test('Markdown 读取中文相对图片，并跳过目录外、丢失及远程图片', t => {

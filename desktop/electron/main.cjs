@@ -5,6 +5,7 @@ const { pathToFileURL } = require('node:url')
 const { isDeepStrictEqual } = require('node:util')
 const { jsonStore, validStudio, validGeometry, fit, sideAt, topDockHit, placeNote, bookmarkRect, imageURI, openMarkdown, readBounded, imageExtensions } = require('./support.cjs')
 const { createUpdates } = require('./updates.cjs')
+const { edgeHeight, topEdges } = require('./topEdges.mjs')
 
 const name = 'StickyNote Studio'
 const mac = process.platform === 'darwin'
@@ -143,8 +144,7 @@ function spawn(role, id, payload, options, focus = false) {
   wc.on('will-redirect', event => event.preventDefault())
   wc.on('will-attach-webview', event => event.preventDefault())
   win.once('ready-to-show', () => {
-    if (record.payload?.note?.hidden === 'top') return
-    if (!isMain || !layout.folded) show(win, focus)
+    if (!isMain || !layout.folded) show(win, focus && !record.topDock)
   })
   const loaded = dev ? win.loadURL(entry.href) : win.loadFile(index)
   loaded.catch(error => {
@@ -265,8 +265,9 @@ function finishMove(record, bounds, original) {
   if (side) {
     if (side === 'top') remember('@top:' + id, bounds)
     if (wasTop && side === 'top') {
-      record.topDock = { expanded: false, suppressed: true }
-      record.win.hide()
+      record.win.setBounds({ ...bounds, y: areaFor(bounds).y })
+      record.topDock = { suppressed: true }
+      syncTopEdges()
       return
     }
     // Restore to the position before the drag, not to the screen edge.
@@ -277,6 +278,9 @@ function finishMove(record, bounds, original) {
     remember(id, bounds)
     if (wasTop) {
       record.topDock = null
+      setTopEdge(record, null)
+      record.win.setAlwaysOnTop(!!record.payload.note.top)
+      syncTopEdges()
       emit(main, { type: 'patch-note', id, patch: { hidden: null, archived: false } })
     }
   }
@@ -342,6 +346,7 @@ function gesture(record, input) {
   else if (record.payload.note.hidden === 'top') {
     remember('@top:' + record.id, bounds)
     remember(record.id, { ...(savedBounds(record.id) || bounds), width: bounds.width, height: bounds.height })
+    syncTopEdges()
   } else remember(record.id, bounds)
 }
 
@@ -361,7 +366,7 @@ function createNote(note, restoring) {
   win.setBounds(rect)
   notes.set(id, win)
   if (note.hidden === 'top') {
-    windows.get(win.webContents).topDock = { expanded: false, suppressed: true }
+    windows.get(win.webContents).topDock = { suppressed: true }
     remember('@top:' + id, rect)
   } else if (rect !== saved) remember(id, rect)
   attachWindowDrag(win)
@@ -375,6 +380,46 @@ function createNote(note, restoring) {
   })
 }
 
+// Keep the full note bounds for dragging and restoration, but leave the desktop
+// beneath a folded note usable. On macOS hover detection runs outside the window.
+function setTopEdge(record, edge) {
+  if (isDeepStrictEqual(record.edge, edge)) return
+  const { win } = record
+  record.edge = edge
+  if (edge && win.isFocused()) win.blur()
+  win.setFocusable(!edge)
+  if (process.platform === 'win32') {
+    win.setShape(edge ? [{ x: edge.left, y: 0, width: edge.width, height: edgeHeight + 4 }] : [])
+  } else win.setIgnoreMouseEvents(!!edge)
+  if (record.topDock) win.setAlwaysOnTop(true)
+  emit(win, { type: 'top-edge', edge })
+}
+
+function syncTopEdges() {
+  const groups = new Map()
+  for (const win of notes.values()) {
+    const record = windows.get(win.webContents)
+    if (!record.topDock) continue
+    const rect = record.popoverBounds || win.getBounds()
+    const display = screen.getDisplayMatching(rect).id
+    if (!groups.has(display)) groups.set(display, [])
+    groups.get(display).push({ id: record.id, x: rect.x, width: rect.width })
+  }
+  for (const group of groups.values()) {
+    for (const [id, edge] of topEdges(group)) {
+      const record = windows.get(notes.get(id).webContents)
+      record.topDock.slot = edge
+      if (!record.topDock.expanded) setTopEdge(record, edge)
+    }
+  }
+}
+
+function foldTopNote(record) {
+  record.topDock.expanded = false
+  restorePopover(record, true)
+  setTopEdge(record, record.topDock.slot)
+}
+
 function pollTopNotes() {
   const point = screen.getCursorScreenPoint()
   for (const win of notes.values()) {
@@ -384,7 +429,7 @@ function pollTopNotes() {
     const rect = win.getBounds()
     const display = screen.getDisplayMatching(rect)
     // On macOS the first pixels of the display belong to the menu bar.
-    const hit = topDockHit(point, rect, mac ? display.workArea : display.bounds, dock.expanded)
+    const hit = topDockHit(point, rect, mac ? display.workArea : display.bounds, record.edge)
     if (dock.suppressed) {
       if (!hit) dock.suppressed = false
       continue
@@ -392,19 +437,18 @@ function pollTopNotes() {
     if (hit) {
       dock.leftAt = null
       if (!dock.expanded) {
+        // The previous sheet can still cover the cursor when sliding to the next edge.
+        for (const other of notes.values()) {
+          const previous = windows.get(other.webContents)
+          if (previous.topDock?.expanded && !previous.drag) foldTopNote(previous)
+        }
         dock.expanded = true
-        // A hover reveal must be visible even if this note normally isn't pinned.
-        win.setAlwaysOnTop(true)
+        setTopEdge(record, null)
         show(win, false)
       }
     } else if (dock.expanded) {
       dock.leftAt ??= Date.now()
-      if (Date.now() - dock.leftAt >= 300) {
-        dock.expanded = false
-        restorePopover(record, true)
-        win.hide()
-        win.setAlwaysOnTop(!!record.payload.note.top)
-      }
+      if (Date.now() - dock.leftAt >= 300) foldTopNote(record)
     }
   }
 }
@@ -488,6 +532,7 @@ function syncBookmarks(side) {
 
 function reconcile(restoring = false) {
   const active = new Set()
+  let topChanged = false
   for (const note of state?.notes || []) {
     if ((!note.desktop && note.hidden !== 'top') || note.archived || note.deleted ||
         (note.hidden && note.hidden !== 'top') || !note.id || note.sample === true) continue
@@ -495,24 +540,27 @@ function reconcile(restoring = false) {
     const win = notes.get(note.id)
     if (!win) {
       createNote(note, restoring)
+      if (note.hidden === 'top') topChanged = true
       continue
     }
     const payload = payloadFor({ note })
     const record = windows.get(win.webContents)
     const old = record.payload
-    if (old.note.top !== note.top) win.setAlwaysOnTop(!!note.top)
+    if (!record.topDock && old.note.top !== note.top) win.setAlwaysOnTop(!!note.top)
     if (old.note.locked !== note.locked) win.setMovable(!note.locked)
     if (old.note.hidden !== note.hidden) {
+      topChanged = true
       restorePopover(record, true)
       if (note.hidden === 'top') {
         const rect = positions['@top:' + note.id] || win.getBounds()
         const bounds = fit({ ...rect, y: areaFor(rect).y }, areaFor(rect), miniMin.width, miniMin.height)
         win.setBounds(bounds)
         remember('@top:' + note.id, bounds)
-        record.topDock = { expanded: false, suppressed: true }
-        win.hide()
+        record.topDock = { suppressed: true }
+        show(win, false)
       } else {
         record.topDock = null
+        setTopEdge(record, null)
         win.setAlwaysOnTop(!!note.top)
         win.setBounds(savedBounds(note.id) || win.getBounds())
         show(win)
@@ -521,8 +569,12 @@ function reconcile(restoring = false) {
     if (!isDeepStrictEqual(old, payload)) update(win, payload)
   }
   for (const [id, win] of notes) {
-    if (!active.has(id)) win.destroy()
+    if (!active.has(id)) {
+      if (windows.get(win.webContents).topDock) topChanged = true
+      win.destroy()
+    }
   }
+  if (topChanged) syncTopEdges()
   for (const side of ['left', 'right']) syncBookmarks(side)
 }
 
@@ -675,7 +727,8 @@ function setupIPC() {
     }
     return true
   })
-  ipc('load', record => record.role === 'main' ? state : record.payload)
+  ipc('load', record => record.role === 'main' ? state :
+    record.edge ? { ...record.payload, edge: record.edge } : record.payload)
   ipc('save', (_, next) => acceptState(next), true)
   ipc('update', (_, action) => updates.command(action), true)
   ipc('layout', (_, next) => setLayout(next), true)
@@ -759,6 +812,7 @@ function fitWindows() {
       remember('@top:' + record.id, rect)
     }
   }
+  syncTopEdges()
 }
 
 function start() {

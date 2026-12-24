@@ -8,7 +8,7 @@ const Planner=React.lazy(()=>import('./Planner'))
 import {pollReminders} from './plannerModel'
 const Notebook=React.lazy(()=>import('./Notebook'))
 import './app.css'
-import {Mini,BrowserDesk,BrowserTopDock,PanelBar} from './Mini'
+import {Mini,BrowserDesk,BrowserTopDock,TopEdge,PanelBar} from './Mini'
 import Bookmarks from './Bookmarks'
 import Settings from './Settings'
 import UpdateDialog from './UpdateDialog'
@@ -182,9 +182,11 @@ function App({data}) {
 
 function Child({data}) {
   const [value,sync]=useState(data)
+  const [edge,setEdge]=useState(data.edge)
   const pending=useRef([]), serial=useRef(0), source=useRef(crypto.randomUUID())
   const {settings,note,notes,due}=value
   useEffect(()=>host.subscribe(a=>{
+    if(a.type==='top-edge')setEdge(a.edge)
     if(a.type!=='sync')return
     const next=a.data
     pending.current=pending.current.filter(p=>p.seq>(next.acks?.[p.id]?.[source.current]||0))
@@ -204,6 +206,7 @@ function Child({data}) {
   if(host.role==='bookmarks')return <Bookmarks notes={notes} side={host.id}
     onMove={move=>host.bookmark({move})}
     onExpand={expand=>host.bookmark({expand})} onOpen={n=>host.bookmark({open:n.id})}/>
+  if(edge)return <TopEdge note={note} edge={edge}/>
   const navigate=options=>host.send({type:'navigate',...options})
   return <Mini note={note} patch={patch} settings={settings} focus={note.id}
     create={()=>host.send({type:'new-note',desktop:true})} go={tab=>navigate({tab})}

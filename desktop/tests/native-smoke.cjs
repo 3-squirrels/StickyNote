@@ -330,7 +330,19 @@ async function exercise(BrowserWindow) {
   let topRect = topNote.getBounds()
   assert.equal(topRect.y, area.y)
   assert.equal(topNote.isVisible(), false)
-  assert.equal(topNote.isAlwaysOnTop(), false)
+  const edge = () => js(topNote, 'stickyHost.load().then(data=>data.edge)')
+  assert.deepEqual(await edge(), { left: 24, width: topRect.width - 48 })
+  assert.equal(topNote.isFocusable(), false)
+  await new Promise(resolve => setTimeout(resolve, 120))
+  if (process.platform === 'darwin' && area.y > primary.bounds.y) {
+    pointerOverride = { x: topRect.x + 100, y: primary.bounds.y }
+    await new Promise(resolve => setTimeout(resolve, 180))
+    assert.ok(await edge())
+  }
+  pointerOverride = { x: topRect.x + 100, y: area.y + 8 }
+  await waitFor(async () => !await edge())
+  assert.equal(topNote.isFocusable(), true)
+  assert.equal(topNote.isAlwaysOnTop(), true)
   await drag(topNote, 'resize', 24, 16)
   const resizedTop = topNote.getBounds()
   assert.equal(resizedTop.width, topRect.width + 24)
@@ -340,23 +352,18 @@ async function exercise(BrowserWindow) {
   await js(topNote, 'stickyHost.gesture({action:"cancel",x:390,y:340})')
   assert.deepEqual(topNote.getBounds(), resizedTop)
   topRect = resizedTop
-  await new Promise(resolve => setTimeout(resolve, 120))
-  if (process.platform === 'darwin' && area.y > primary.bounds.y) {
-    pointerOverride = { x: topRect.x + 100, y: primary.bounds.y }
-    await new Promise(resolve => setTimeout(resolve, 180))
-    assert.equal(topNote.isAlwaysOnTop(), false)
-  }
-  pointerOverride = { x: topRect.x + 100, y: process.platform === 'darwin' ? area.y : primary.bounds.y }
-  await waitFor(() => topNote.isAlwaysOnTop())
   pointerOverride = { x: topRect.x + 100, y: topRect.y + 100 }
   await new Promise(resolve => setTimeout(resolve, 400))
-  assert.equal(topNote.isAlwaysOnTop(), true)
+  assert.equal(await edge(), undefined)
   pointerOverride = { x: topRect.x + 100, y: topRect.y + topRect.height + 20 }
-  await waitFor(() => !topNote.isAlwaysOnTop())
-  assert.equal(topNote.isVisible(), false)
+  assert.deepEqual(await waitFor(edge), { left: 24, width: topRect.width - 48 })
+  assert.equal(topNote.isFocusable(), false)
+  pointerOverride = { x: topRect.x + 100, y: topRect.y + 2 }
+  await waitFor(async () => !await edge())
   await drag(topNote, 'move', area.x + 100 - topRect.x, 80)
   const undock = await action()
   assert.deepEqual(undock, { type: 'patch-note', id: note.id, patch: { hidden: null, archived: false } })
+  assert.equal(topNote.isAlwaysOnTop(), false)
   Object.assign(note, undock.patch)
   await save()
   assert.equal(all().length, 1)

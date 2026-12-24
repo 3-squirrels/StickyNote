@@ -3,6 +3,7 @@ import {ArrowLeft, BookOpenText, CalendarDots, DotsSix, DotsThree, ArrowsOutSimp
   Archive, MagnifyingGlass, Plus, Trash, X} from '@phosphor-icons/react'
 import {Paper,Icon,host} from './Paper'
 import {clamp} from './model'
+import {edgeHeight,topEdges} from '../electron/topEdges.mjs'
 import './mini.css'
 
 function Today({show}) {
@@ -104,30 +105,41 @@ export function BrowserDesk({notes,level,bring,...props}) {
 }
 
 export function BrowserTopDock({notes,...props}) {
-  return notes.map(note=><TopNote key={note.id} note={note} {...props}/>)
+  const [,refresh]=useState(0)
+  useEffect(()=>{
+    const resized=()=>refresh(n=>n+1)
+    window.addEventListener('resize',resized)
+    return ()=>window.removeEventListener('resize',resized)
+  },[])
+  const cards=notes.map(note=>({note,bounds:fitCard({...dimensions,left:(innerWidth-dimensions.width)/2,
+    ...(note.browserRect||note.autoRect),top:0})}))
+  const edges=topEdges(cards.map(({note,bounds})=>({id:note.id,x:bounds.left,width:bounds.width})))
+  return cards.map(({note,bounds})=><TopNote key={note.id} note={note} bounds={bounds}
+    edge={edges.get(note.id)} {...props}/>)
 }
 
-function TopNote({note,...props}) {
+export function TopEdge({note,edge,origin=0,shown=false,enter}) {
+  return <button className="top-dock-trigger" aria-label={'展开顶部便签 · '+(note.title||'空白便签')}
+    aria-expanded={shown} style={{left:origin+edge.left,width:edge.width,height:edgeHeight}} onClick={enter}>
+    <span aria-hidden="true" className={'top-edge-paper '+note.style}>
+      <span className="surface"/><span className="paper-layer"/>
+    </span>
+  </button>
+}
+
+function TopNote({note,bounds,edge,...props}) {
   const [shown,reveal]=useState(false)
-  const [,refresh]=useState(0)
   const moving=useRef(false),timer=useRef()
-  const bounds=fitCard({...dimensions,left:(innerWidth-dimensions.width)/2,
-    ...(note.browserRect||note.autoRect),top:0})
   const enter=()=>{clearTimeout(timer.current);reveal(true)}
   const leave=()=>{
     clearTimeout(timer.current)
     if(!moving.current)timer.current=setTimeout(()=>reveal(false),180)
   }
-  useEffect(()=>{
-    const resized=()=>refresh(n=>n+1)
-    window.addEventListener('resize',resized)
-    return ()=>{clearTimeout(timer.current);window.removeEventListener('resize',resized)}
-  },[])
+  useEffect(()=>()=>clearTimeout(timer.current),[])
   return <div onPointerEnter={enter} onPointerLeave={leave} onFocus={enter} onBlur={e=>{
     if(!e.currentTarget.contains(e.relatedTarget))leave()
   }}>
-    <button className="top-dock-trigger" aria-label={'展开顶部便签 · '+(note.title||'空白便签')}
-      style={{left:bounds.left,width:bounds.width}} onPointerEnter={enter} onClick={enter}/>
+    <TopEdge note={note} edge={edge} origin={bounds.left} shown={shown} enter={enter}/>
     {shown&&<Mini {...props} note={note} bounds={bounds} zIndex={2000000}
       onMoving={value=>{moving.current=value;if(value)clearTimeout(timer.current)}}/>}
   </div>

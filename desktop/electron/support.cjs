@@ -1,5 +1,6 @@
 const fs = require('node:fs')
 const path = require('node:path')
+const { edgeHeight } = require('./topEdges.mjs')
 
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const textItem = item => record(item) && typeof item.id === 'string' && item.id.length > 0 &&
@@ -80,11 +81,14 @@ function sideAt(rect, area, tolerance) {
   return null
 }
 
-function topDockHit(point, rect, display, expanded) {
+function topDockHit(point, rect, display, edge) {
+  if (edge) {
+    const left = rect.x + edge.left
+    return point.x >= left && point.x < left + edge.width &&
+      point.y >= rect.y && point.y < rect.y + edgeHeight
+  }
   if (point.x < rect.x || point.x >= rect.x + rect.width) return false
-  return expanded
-    ? point.y >= display.y && point.y < rect.y + rect.height
-    : point.y >= display.y && point.y < display.y + 3
+  return point.y >= display.y && point.y < rect.y + rect.height
 }
 
 // Try the gaps alongside existing notes first. When the screen is full,
