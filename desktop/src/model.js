@@ -1,4 +1,5 @@
 import {emptyPlanner} from './plannerModel.js'
+import {retainSent} from './lineReminders.js'
 
 export const papers = {
   butter:'经典图钉', tape:'和纸胶带', ruled:'活页横线', grid:'方格手账',
@@ -137,7 +138,12 @@ export function legacyNotes(source) {
 }
 export function changeNote(notes,id,patch) {
   if(patch.stickers?.some(isScarf))patch={...patch,stickerOrder:'bottom-first'}
-  return notes.map(n=>n.id===id?{...n,...patch,...(n.sample===true?{sample:false}:{})}:n)
+  return notes.map(n=>{
+    if(n.id!==id)return n
+    const next={...n,...patch,...(n.sample===true?{sample:false}:{})}
+    if(n.lineReminders && patch.lineReminders)next.lineReminders=retainSent(n.lineReminders,patch.lineReminders)
+    return next
+  })
 }
 export function toggleList(n) {
   const lines=n.text.split('\n')

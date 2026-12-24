@@ -129,7 +129,7 @@
 }
 .sp-day h2 { position: relative; font-size: 26px; font-weight: 500; letter-spacing: -.6px; }
 .sp-day h2:focus-within { outline: 2px solid #9b8371; outline-offset: 3px; border-radius: 6px; }
-.sp-day h2 input, .sp-day h2 input::-webkit-calendar-picker-indicator {
+.sp-day h2 button.dt-field {
   position: absolute;
   inset: 0;
   opacity: 0;
@@ -168,11 +168,14 @@
   background: rgba(255, 255, 255, .3);
 }
 .sn-plan .sp-empty:hover { background: var(--sp-wash); }
-.sp-progress { font-size: 12px; color: var(--sp-muted); }
-.sp-scroll progress { display: block; width: 100%; height: 3px; margin-bottom: 8px; appearance: none; }
+.sp-heading .sp-add + .sp-add { margin-left: 0; }
+.sp-heading .sp-add:first-of-type { color: var(--ink); background: var(--accent); }
+.sp-heading .sp-add:first-of-type:hover { background: #ffe971; }
+.sp-progress { display:flex; gap:10px; align-items:center; margin:0 2px 6px; font-size:12px; color:var(--sp-muted); }
+.sp-scroll progress { display: block; flex:1; min-width:0; height: 3px; appearance: none; }
 .sp-scroll progress::-webkit-progress-bar { background: var(--sp-line); border-radius: 2px; }
 .sp-scroll progress::-webkit-progress-value { background: #f0cc48; border-radius: 2px; }
-.sp-task, .sp-event {
+.sp-task {
   display: flex;
   gap: 9px;
   align-items: center;
@@ -182,9 +185,12 @@
   border-radius: 11px;
   transition: background .24s ease;
 }
-.sn-plan :is(.sp-task, .sp-event):hover { background: var(--sp-wash); }
-.sp-event time { font-size: 13px; color: var(--sp-muted); width: 42px; flex: none; }
-.sp-event i { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #eca382; margin-right: 6px; }
+.sn-plan .sp-task:hover { background: var(--sp-wash); }
+.sp-task time { font-size: 13px; color: var(--sp-muted); width: 40px; flex: none; }
+.sp-task>svg { flex:none; color: #b7663b; }
+.sp-task time.sp-overdue { color: #ac442e; }
+.sp-task + .sp-task { border-top: 1px solid var(--line-soft); }
+.sp-task .sp-title small span { max-width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .sn-plan .sp-title {
   flex: 1;
   text-align: left;
@@ -234,7 +240,7 @@
 .sp-editor :is(header, footer, .sp-follow, .sp-title-field) { display: flex; align-items: center; gap: 8px; }
 .sp-editor header { justify-content: space-between; margin-bottom: 20px; }
 .sp-editor h2 { font-size: 18px; font-weight: 500; }
-.sp-editor :is(.sp-title-field, .sp-when input) {
+.sp-editor .sp-title-field {
   padding: 8px 10px;
   border-radius: 10px;
   border: 1px solid #422c1f23;
@@ -250,7 +256,7 @@
 .sp-editor input[type="checkbox"] { accent-color: var(--sp-ink); margin: 0; }
 .sp-when { display: grid; grid-template-columns: 1.1fr 1fr; gap: 12px; margin: 18px 0; }
 .sp-when label, .sp-remind legend { color: var(--sp-muted); font-size: 13px; min-width: 0; }
-.sp-when input { display: block; width: 100%; min-width: 0; margin-top: 6px; font-size: 14px; color: var(--sp-ink); }
+.sp-when .dt-field { margin-top: 6px; }
 .sp-time-label { display: flex; justify-content: space-between; }
 .sp-time-label button { color: var(--sp-ink); font-size: 12px; }
 .sp-remind > div {
@@ -331,12 +337,11 @@
   .sp-heading h3 { font-size: 15px; }
   .sp-heading .sp-add { font-size: 12px; padding: 5px 9px; white-space: nowrap; }
   .sn-plan .sp-empty { min-height: clamp(60px, 16cqh, 95px); font-size: 13px; }
-  .sp-task, .sp-event { margin-inline: -6px; padding: 4px 6px; min-height: 42px; }
+  .sp-task { margin-inline: -6px; padding: 5px 6px; min-height: 42px; gap: 6px; }
   .sp-title > span { font-size: min(19px, var(--note-size, 16px)); line-height: 1.35; }
   .sp-title small { gap: 3px 9px; max-width: 100%; }
   .sp-title small span { min-width: 0; }
-  .sp-event time { width: 36px; font-size: 12px; }
-  .sp-event i { margin-right: 2px; width: 6px; height: 6px; }
+  .sp-task time { width: 36px; font-size: 12px; }
   .sn-plan :is(.sp-link, .sp-bell) { padding: 6px 4px; gap: 3px; }
   .sn-plan .sp-editor {
     width: min(378px, 100cqw - 12px, 100vw - 22px);
@@ -350,7 +355,7 @@
   .sp-editor .sp-title-field input { font-size: min(20px, var(--note-size, 16px)); }
   .sp-editor .sp-follow { margin-top: 9px; }
   .sp-when { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); margin: 12px 0; gap: 8px; }
-  .sp-editor .sp-when input { padding: 6px; font-size: 13px; margin-top: 4px; }
+  .sp-editor .sp-when .dt-field { margin-top: 4px; }
   .sp-editor :is(.sp-helper, .sp-alert, .sp-conflict) { margin-top: 6px; line-height: 1.55; font-size: 12px; }
   .sp-remind button { font-size: 12px; padding: 6px 0; }
   .sp-editor footer { margin-top: 14px; }
@@ -358,11 +363,14 @@
 }
 
 @container daily-plan (max-width: 340px) {
+  .sp-heading .sp-add { padding-inline: 6px; }
+  .sp-heading > svg, .sp-task .sp-pencil { display:none; }
+  .sp-task .sp-link { white-space:nowrap; }
   .sp-grid button { width: 30px; }
   .sp-scroll { padding-top: 14px; }
   .sp-scroll section + section { margin-top: 16px; }
   .sp-when label { font-size: 12px; }
-  .sp-editor .sp-when input { font-size: 12px; padding-inline: 4px; }
+  .sp-editor .sp-when .dt-field { font-size: 12px; gap: 4px; }
   .sn-plan .sp-editor { padding-inline: 12px; }
 }
 
@@ -406,7 +414,7 @@
 .mini-panel-content .sn-plan .sp-empty:hover { background: var(--sp-wash); }
 
 /* Event times and the week selection surface. */
-.sp-event time span { display: block; font-size: .93em; opacity: .8; }
+.sp-task time span { display: block; font-size: .93em; opacity: .8; }
 .sp-editor .sp-event-time { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; }
 .sp-event-time > :first-child { grid-column: 1 / -1; }
 .sp-editor button.sp-time-mode {

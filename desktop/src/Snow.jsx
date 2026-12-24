@@ -1,4 +1,4 @@
-import React, {memo, useEffect, useRef, useState} from 'react'
+import React, {memo, useEffect, useId, useRef, useState} from 'react'
 import {Snowflake} from '@phosphor-icons/react'
 import {radius} from './snowProfile'
 import './snow.css'
@@ -18,6 +18,28 @@ function SnowCap() {
     </g>
     <path d="M6 13Q10 10 15 11M55 13Q61 9 68 10M221 12Q225 9 231 10M257 11Q262 9 265 10" stroke="#f4f0ee" strokeWidth="1.8" strokeLinecap="round" fill="none"/>
   </svg>
+}
+
+// The grey contact edge follows the same drift as the bright upper surface.
+function SnowGround() {
+  const shade = useId()
+  return <div className="snow-ground">
+    <svg viewBox="0 0 320 14" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id={shade} x2="0" y2="100%">
+          <stop offset=".3" stopColor="#fff"/>
+          <stop offset=".7" stopColor="#fffefd"/>
+          <stop offset="1" stopColor="#f5f2f0"/>
+        </linearGradient>
+      </defs>
+      <path d="M0 5C15 7 22 2 39 3S63 7 82 4S103 0 116 2Q144 8 165 6C184 4 194 7 212 4S241 0 256 3Q273 6 292 4T320 5V14H0Z"
+        fill="#f5f1ee" stroke="#dad2cb" strokeWidth=".4"/>
+      <path d="M0 6.5C15 9 24 3 39 4.5S62 9 82 6S103 1 116 3.5Q144 10 165 8C184 6 193 8 212 6S241 1.5 256 5Q274 8.5 292 6T320 6.5V14H0Z"
+        fill={`url(#${shade})`}/>
+      <path d="M29 8Q35 6 42 8M92 7Q100 4 106 6M223 7Q229 5 236 6M285 10Q292 8 300 9"
+        fill="none" stroke="#f3efed" strokeWidth="1.5" strokeLinecap="round"/>
+    </svg>
+  </div>
 }
 
 // The first seven crystals are visible on narrow sheets. Space the larger ones apart.
@@ -127,6 +149,7 @@ export default memo(function Snow({surfaces, hasStickers}) {
   },[hasStickers, surfaces])
   return <div className="note-snow" aria-hidden="true">
     <div className="snow-fall" ref={fall}>{particles}</div>
+    <SnowGround/>
     <SnowCap/>
   </div>
 })

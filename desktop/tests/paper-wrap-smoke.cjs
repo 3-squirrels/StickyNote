@@ -20,11 +20,252 @@ async function run() {
     })
     await page.goto('http://127.0.0.1:' + server.httpServer.address().port)
     await exercise(page)
-    console.log('便签缩放、标题、清单和正文自动换行及滚动测试通过')
+    await lineReminder(browser, page.url())
+    await agendaAndMenu(browser, page.url())
+    await dragBookmark(browser, page.url())
+    console.log('便签缩放、自动换行、滚动、单行提醒、计划单汇总、便签菜单和单张书签拖动测试通过')
   } finally {
     await browser?.close()
     await server.close()
   }
+}
+
+async function dragBookmark(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 715, height: 689 }, reducedMotion: 'reduce' })
+  page.setDefaultTimeout(8000)
+  const { initial, newNote } = await import('../src/model.js')
+  const state = initial()
+  state.front = null
+  state.notes = ['butter', 'grid', 'paw'].map((style, i) =>
+    newNote(style, { title: '右侧书签' + (i + 1), hidden: 'right' }))
+  await page.addInitScript(data => {
+    if (!localStorage.getItem('sticky-v1')) localStorage.setItem('sticky-v1', JSON.stringify(data))
+  }, state)
+  await page.goto(url)
+
+  const tabs = page.locator('[data-side="right"] .bookmark-tab')
+  // Compare positions by title, since dragging may also change the DOM order.
+  const positions = () => tabs.evaluateAll(els => Object.fromEntries(els.map(el =>
+    [el.querySelector('.bookmark-caption').textContent, Math.round(el.getBoundingClientRect().top)])))
+  await tabs.nth(2).waitFor()
+  const before = await positions()
+  const [above, middle, below] = Object.keys(before).sort((a, b) => before[a] - before[b])
+  const target = page.getByRole('button', { name: '打开便签 · ' + middle, exact: true })
+  const box = await target.boundingBox()
+  const x = box.x + box.width - 5, y = box.y + box.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x, y + 220, { steps: 10 })
+  await page.mouse.up()
+  await page.mouse.move(350, 450)
+  const moved = await positions()
+  assert.equal(moved[above], before[above])
+  assert.equal(moved[below], before[below])
+  assert.ok(moved[middle] > before[below] + box.height, '中间的书签应能拖到另外两张下方')
+  assert.equal(await page.locator('.sheet').count(), 0, '拖动时不应误开便签')
+  await page.reload()
+  await tabs.nth(2).waitFor()
+  assert.deepEqual(await positions(), moved)
+  await target.hover()
+  await page.locator('.bookmark-tab[data-peek] .bookmark-caption').waitFor()
+  assert.ok((await target.boundingBox()).width > box.width, '悬停应展开书签预览')
+  await target.click()
+  assert.equal(await page.locator('.paper-heading textarea').inputValue(), middle)
+  assert.equal(await tabs.count(), 2)
+}
+
+async function agendaAndMenu(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 715, height: 689 }, timezoneId: 'Asia/Shanghai' })
+  page.setDefaultTimeout(8000)
+  const date = '2030-12-24'
+  await page.clock.setFixedTime(new Date(date + 'T07:00:00+08:00'))
+  const { initial, newNote } = await import('../src/model.js')
+  const state = initial()
+  state.notes[0].title = '桌面便签'
+  state.planner.events = [
+    { id: 'event', title: '早会', date, time: '09:25' },
+    { id: 'tomorrow', title: '次日会议', date: '2030-12-25', time: '09:00' }
+  ]
+  state.planner.tasks = [
+    { id: 'untimed', title: '整理文件', date, time: '', done: false },
+    { id: 'late', title: '买水果', date, time: '17:30', done: false },
+    { id: 'early', title: '晨跑', date, time: '08:00', done: false }
+  ]
+  state.notes.push(newNote('grid', {
+    hidden: 'right', text: '明天取件\n寄包裹', checks: [false, false],
+    lineReminders: [
+      { id: 'later', date: '2030-12-25', time: '16:00', minutes: 5 },
+      { id: 'parcel', date, time: '09:30', minutes: 10 }
+    ]
+  }), newNote('paw', {
+    deleted: true, text: '已删除', checks: [false],
+    lineReminders: [{ id: 'removed', date, time: '08:30', minutes: 0 }]
+  }))
+  await page.addInitScript(data => localStorage.setItem('sticky-v1', JSON.stringify(data)), state)
+  await page.goto(url)
+
+  const agenda = page.locator('.sp-agenda [data-item]')
+  const openPlan = page.locator('.mini-date')
+  await openPlan.click()
+  await agenda.first().waitFor()
+  // The parcel alarm fires at 09:20, but its start time is after the 09:25 event.
+  const expected = [['晨跑', '待办'], ['早会', '日程'], ['寄包裹', '便签'], ['买水果', '待办'], ['整理文件', '待办']]
+  const rows = await agenda.allTextContents()
+  assert.equal(rows.length, expected.length)
+  expected.forEach(([title, source], i) => {
+    assert.ok(rows[i].includes(title) && rows[i].includes(source), '计划单顺序或来源错误 ' + rows[i])
+  })
+  const check = agenda.filter({ hasText: '寄包裹' }).getByRole('checkbox')
+  await check.click()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('sticky-v1')).notes[1].checks[1])
+  const side = await page.evaluate(() => JSON.parse(localStorage.getItem('sticky-v1')).notes[1])
+  assert.deepEqual(side.checks, [false, true])
+  assert.equal(side.hidden, 'right')
+  await page.locator('.sp-grid [aria-label^="2030-12-25"]').click()
+  await agenda.filter({ hasText: '次日会议' }).waitFor()
+  assert.equal(await check.count(), 0)
+  await page.locator('.mini-back').click()
+  await openPlan.click()
+  await check.waitFor()
+  assert.equal(await check.getAttribute('aria-checked'), 'true')
+  await page.locator('.mini-back').click()
+
+  const trigger = page.locator('[aria-label="打开菜单"]')
+  const menu = page.locator('.mini-menu')
+  const oldMenu = page.locator('.tools [aria-label="更多操作"], .paper-pop[data-popup="more"]')
+  async function checkMenu() {
+    await menu.waitFor()
+    assert.ok(await menu.evaluate(el => {
+      const paper = document.querySelector('.sheet').getBoundingClientRect()
+      const r = el.getBoundingClientRect()
+      return (r.left >= paper.right || r.right <= paper.left) &&
+        r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight
+    }), '便签菜单应在纸张旁完整显示')
+  }
+  await page.locator('.sheet').click({ button: 'right', position: { x: 7, y: 90 } })
+  assert.equal(await oldMenu.count(), 0)
+  await page.keyboard.press('Escape')
+  await trigger.click()
+  await checkMenu()
+  const actions = await menu.locator('button').allTextContents()
+  for (const item of ['固定位置', '收至左侧', '添加照片', '查看回收站', '删除这张便签']) {
+    assert.ok(actions.includes(item), '便签菜单缺少 ' + item)
+  }
+  await page.keyboard.press('Escape')
+  await menu.waitFor({ state: 'hidden' })
+  await trigger.click({ button: 'right' })
+  await checkMenu()
+  assert.equal(await oldMenu.count(), 0)
+  assert.deepEqual(await menu.locator('button').allTextContents(), actions)
+  await menu.getByRole('button', { name: '删除这张便签' }).click()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('sticky-v1')).notes[0].deleted)
+  await page.locator('.toast').getByRole('button', { name: '撤销' }).click()
+  assert.equal(await page.locator('.paper-heading textarea').inputValue(), '桌面便签')
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('sticky-v1')).notes[0].deleted), false)
+}
+
+async function lineReminder(browser, url) {
+  // Use a fresh profile and a fixed local clock. Reload must read the actual saved reminder.
+  const page = await browser.newPage({ viewport: { width: 288, height: 252 }, timezoneId: 'Asia/Shanghai' })
+  page.setDefaultTimeout(8000)
+  await page.clock.setFixedTime(new Date('2030-12-24T23:30:00+08:00'))
+  const { initial } = await import('../src/model.js')
+  const state = initial()
+  Object.assign(state.notes[0], { title: '清单', text: '买苹果\n寄礼物', checks: [false, false] })
+  state.settings.character = 'santa'
+  await page.addInitScript(data => {
+    if (!localStorage.getItem('sticky-v1')) localStorage.setItem('sticky-v1', JSON.stringify(data))
+  }, state)
+  await page.goto(url)
+
+  const rows = page.locator('.paper-list > div')
+  const dialog = page.getByRole('dialog', { name: '清单提醒' })
+  const date = dialog.getByRole('button', { name: '事项日期', exact: true })
+  const time = dialog.getByRole('button', { name: '事项时间', exact: true })
+  const offset = m => dialog.getByRole('button', { name: m ? '提前 ' + m + ' 分钟' : '准时', exact: true })
+  const hint = dialog.locator('.alarm-hint')
+  const submit = dialog.getByRole('button', { name: '保存提醒' })
+  const picker = page.locator('dialog[open]')
+  const alarms = () => page.evaluate(() => JSON.parse(localStorage.getItem('sticky-v1')).notes[0].lineReminders || [])
+  async function checkBounds(panel, name) {
+    await panel.waitFor()
+    assert.ok(await panel.evaluate(el => {
+      const r = el.getBoundingClientRect()
+      return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight
+    }), '小窗口中的' + name + '超出边界')
+  }
+  async function chooseTime(value) {
+    const [hours, minutes] = value.split(':')
+    await time.click()
+    await checkBounds(picker, '时间选择器')
+    await picker.getByRole('listbox', { name: '小时' }).pressSequentially(hours)
+    await picker.getByRole('listbox', { name: '分钟' }).pressSequentially(minutes)
+    await picker.getByRole('button', { name: '完成', exact: true }).click()
+    await picker.waitFor({ state: 'hidden' })
+    assert.equal(await time.getAttribute('value'), value)
+  }
+  async function save(index, start, minutes, alertTime) {
+    await date.click()
+    await checkBounds(picker, '日历')
+    await picker.getByRole('button', { name: '2030-12-25', exact: true }).click()
+    await picker.waitFor({ state: 'hidden' })
+    assert.equal(await date.getAttribute('value'), '2030-12-25')
+    await chooseTime(start)
+    await offset(minutes).click()
+    assert.equal(await offset(minutes).getAttribute('aria-pressed'), 'true')
+    assert.ok((await hint.innerText()).includes(alertTime))
+    await submit.click()
+    await dialog.waitFor({ state: 'hidden' })
+    await rows.nth(index).locator('.line-alarm').waitFor()
+    const saved = (await alarms())[index]
+    assert.deepEqual([saved.date, saved.time, saved.minutes], ['2030-12-25', start, minutes])
+  }
+
+  await rows.nth(1).locator('textarea').click({ button: 'right' })
+  await checkBounds(dialog, '清单提醒')
+  assert.equal(await date.getAttribute('value'), '2030-12-24')
+  assert.equal(await time.getAttribute('value'), '23:45')
+  assert.equal(await offset(5).getAttribute('aria-pressed'), 'true')
+  assert.ok((await hint.innerText()).includes('23:40'))
+  // The start is still in the future, but the five-minute reminder is already late.
+  await chooseTime('23:34')
+  assert.equal(await submit.isEnabled(), false)
+  assert.match(await dialog.getByRole('alert').innerText(), /提醒时间已过/)
+  assert.equal((await alarms()).filter(Boolean).length, 0)
+  await save(1, '00:05', 5, '00:00')
+  await page.reload()
+  await rows.nth(1).locator('.line-alarm').waitFor()
+  assert.equal(await page.locator('.line-alarm').count(), 1)
+
+  const first = rows.first().locator('textarea')
+  await first.press('End')
+  await first.press('Enter')
+  const moved = rows.nth(2).locator('.line-alarm')
+  await moved.click()
+  assert.equal(await date.getAttribute('value'), '2030-12-25')
+  assert.equal(await time.getAttribute('value'), '00:05')
+  assert.equal(await offset(5).getAttribute('aria-pressed'), 'true')
+  assert.equal((await alarms()).filter(Boolean).length, 1)
+  await save(2, '00:10', 0, '00:10')
+  await moved.click()
+  assert.equal(await offset(0).getAttribute('aria-pressed'), 'true')
+  await dialog.getByRole('button', { name: '取消提醒' }).click()
+  await moved.waitFor({ state: 'detached' })
+  assert.equal((await alarms()).filter(Boolean).length, 0)
+
+  await rows.nth(2).locator('textarea').click({ button: 'right' })
+  await save(2, '00:03', 10, '23:53')
+  await page.setViewportSize({ width: 715, height: 689 })
+  await page.getByRole('button', { name: '收至右侧' }).click()
+  await page.locator('.bookmark-tab').waitFor()
+  await page.clock.setFixedTime(new Date('2030-12-24T23:53:01+08:00'))
+  const reminder = page.locator('.doodle-reminder[data-character="santa"]')
+  assert.equal(await reminder.locator('.doodle-task').innerText(), '寄礼物')
+  assert.match(await reminder.locator('.doodle-caption').innerText(), /还有\s*10\s*分钟/)
+  await reminder.getByRole('button', { name: '查看便签' }).click()
+  await rows.nth(2).locator('textarea:focus').waitFor()
+  assert.equal(await rows.nth(2).locator('textarea').inputValue(), '寄礼物')
+  await reminder.waitFor({ state: 'hidden' })
 }
 
 async function resize(page, width) {

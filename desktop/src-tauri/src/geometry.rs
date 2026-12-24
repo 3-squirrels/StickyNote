@@ -48,6 +48,42 @@ pub fn fit(rect: Rect, area: Rect, min_width: i32, min_height: i32) -> Rect {
     }
 }
 
+/// Temporary WebView bounds, the original note inside it, and the menu side.
+/// Keep the sheet stationary when possible. If neither gap is large enough,
+/// borrow space on the wider side so the sheet moves the shortest distance.
+pub fn side_popover(
+    note: Rect,
+    area: Rect,
+    extra: i32,
+    min_height: i32,
+) -> (Rect, Rect, &'static str) {
+    let left = note.x.saturating_sub(area.x);
+    let right = area.right().saturating_sub(note.right());
+    let use_left = right < extra && left > right;
+    let width = note.width.saturating_add(extra).min(area.width);
+    let offset = if use_left {
+        (width - note.width).max(0)
+    } else {
+        0
+    };
+    let frame = fit(
+        Rect {
+            x: note.x.saturating_sub(offset),
+            width,
+            ..note
+        },
+        area,
+        1,
+        min_height,
+    );
+    let sheet = Rect {
+        x: offset,
+        y: note.y.saturating_sub(frame.y),
+        ..note
+    };
+    (frame, sheet, if use_left { "left" } else { "right" })
+}
+
 pub fn side_at(rect: Rect, area: Rect) -> Option<&'static str> {
     const TOLERANCE: i32 = 8;
     if rect.x <= area.x.saturating_add(TOLERANCE) {
@@ -134,9 +170,39 @@ pub fn place_note(area: Rect, occupied: &[Rect], size: Rect, saved: Option<Rect>
     best
 }
 
+pub const BOOKMARK_PITCH: i32 = 40;
+
+// A row begins four pixels below its window. Neighbouring rows can share
+// those margins, so group origins are exactly one pitch apart.
+pub fn bookmark_y(area: Rect, desired: i32, taken: &[i32]) -> Option<i32> {
+    let bottom = area.bottom().saturating_sub(BOOKMARK_PITCH + 8).max(area.y);
+    let y = desired.clamp(area.y, bottom);
+    let fits = |pos: &i32| {
+        (area.y..=bottom).contains(pos)
+            && taken
+                .iter()
+                .all(|v| v.abs_diff(*pos) >= BOOKMARK_PITCH as u32)
+    };
+    if fits(&y) {
+        return Some(y);
+    }
+    taken
+        .iter()
+        .flat_map(|v| {
+            [
+                v.saturating_sub(BOOKMARK_PITCH),
+                v.saturating_add(BOOKMARK_PITCH),
+            ]
+        })
+        .filter(fits)
+        .min_by_key(|pos| (pos.abs_diff(y), *pos))
+}
+
 pub fn bookmark_rect(side: &str, area: Rect, count: usize, expanded: bool, y: Option<i32>) -> Rect {
     let width = area.width.min(if expanded { 198 } else { 12 });
-    let rows = count.saturating_mul(40).saturating_add(8);
+    let rows = count
+        .saturating_mul(BOOKMARK_PITCH as usize)
+        .saturating_add(8);
     let height = rows.min((i64::from(area.height) * 9 / 10) as usize) as i32;
     Rect {
         x: if side == "left" {
@@ -260,6 +326,38 @@ mod tests {
     }
 
     #[test]
+    fn menu_expands_right_then_left_without_moving_the_sheet() {
+        let area = rect(-1024, 32, 1024, 640);
+        let middle = rect(-488, 100, 328, 400);
+        assert_eq!(
+            side_popover(middle, area, 160, 350),
+            (rect(-488, 100, 488, 400), rect(0, 0, 328, 400), "right")
+        );
+        let corner = rect(-328, 420, 328, 252);
+        assert_eq!(
+            side_popover(corner, area, 160, 350),
+            (rect(-488, 322, 488, 350), rect(160, 98, 328, 252), "left")
+        );
+    }
+
+    #[test]
+    fn menu_on_a_small_display_uses_only_the_available_space() {
+        let area = rect(0, 0, 510, 300);
+        assert_eq!(
+            side_popover(rect(62, 0, 328, 300), area, 160, 350),
+            (rect(22, 0, 488, 300), rect(0, 0, 328, 300), "right")
+        );
+        assert_eq!(
+            side_popover(rect(145, 0, 350, 300), area, 160, 350),
+            (area, rect(160, 0, 350, 300), "left")
+        );
+        assert_eq!(
+            side_popover(rect(16, 0, 494, 300), area, 160, 350),
+            (area, rect(16, 0, 494, 300), "left")
+        );
+    }
+
+    #[test]
     fn saved_coordinates_and_corner_priority_survive_screen_changes() {
         let area = rect(-1024, 32, 1024, 640);
         let saved: Rect =
@@ -301,6 +399,17 @@ mod tests {
             assert_eq!(next, rect(x, y, 328, 324));
             notes.push(next);
         }
+    }
+
+    #[test]
+    fn single_bookmark_moves_to_the_closest_free_position() {
+        let area = rect(0, -100, 420, 400);
+        let occupied = [-100, -60, 20];
+        assert_eq!(bookmark_y(area, -5, &occupied), Some(-20));
+        assert_eq!(bookmark_y(area, 30, &occupied), Some(60));
+        assert_eq!(bookmark_y(area, 139, &occupied), Some(139));
+        assert_eq!(bookmark_y(area, i32::MAX, &occupied), Some(252));
+        assert_eq!(bookmark_y(rect(0, 0, 600, 88), 0, &[0, 40]), None);
     }
 
     #[test]

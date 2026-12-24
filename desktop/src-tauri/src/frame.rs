@@ -1,4 +1,4 @@
-use crate::geometry::{bookmark_rect, fit, Edge, Rect};
+use crate::geometry::{bookmark_rect, fit, side_popover, Edge, Rect};
 use crate::screen::Screen;
 use crate::{emit, show};
 use serde_json::{json, Value};
@@ -18,6 +18,7 @@ pub struct Dock {
     pub edge: Edge,
     pub expanded: bool,
     pub suppressed: bool,
+    pub held: bool,
     pub left: Option<Instant>,
 }
 
@@ -132,6 +133,17 @@ impl Frame {
         };
         self.set(self.screen, fit(r, self.screen.area, 1, 1))?;
         Ok(json!({"height":original.height}))
+    }
+
+    pub fn menu_popover(&mut self, extra: i32, min_height: i32) -> tauri::Result<Value> {
+        let original = self.bounds();
+        let (frame, sheet, side) = side_popover(original, self.screen.area, extra, min_height);
+        self.set(self.screen, frame)?;
+        self.popover = Some(original);
+        Ok(json!({
+            "width": sheet.width, "height": sheet.height,
+            "left": sheet.x, "top": sheet.y, "side": side,
+        }))
     }
 
     pub fn bookmark(

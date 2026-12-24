@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {Decoration} from './Paper'
 import {clamp,face,fonts,papers,preview} from './model'
+import {bookmarkPositions,moveBookmark} from './bookmarkPositions'
 import './bookmarks.css'
 
 export default function Bookmarks({notes,side,onOpen,onExpand,onMove,position,onPosition}) {
@@ -28,34 +29,37 @@ export default function Bookmarks({notes,side,onOpen,onExpand,onMove,position,on
     clearTimeout(timer.current)
     timer.current=setTimeout(collapse,150)
   }
-  function start(e) {
-    if(e.button!==0||!e.isPrimary)return
+  const positions=onMove?null:bookmarkPositions(notes,position,innerHeight)
+  function start(e,id) {
+    if(e.button!==0||!e.isPrimary||drag.current)return
     const point=p=>p.screenX||p.screenY?{x:p.screenX,y:p.screenY}
       :{x:window.screenX+p.clientX,y:window.screenY+p.clientY}
     const initial=point(e)
-    const top=root.current.getBoundingClientRect().top
     const target=e.currentTarget
+    const rail=root.current
+    const scroll=rail.scrollTop
     clearTimeout(timer.current)
     suppressClick.current=false
-    drag.current={top,moved:false}
+    drag.current={moved:false}
     target.setPointerCapture(e.pointerId)
-    onMove?.({action:'start',...initial})
-    const nextTop=p=>clamp(top+p.clientY-e.clientY,0,Math.max(0,innerHeight-root.current.offsetHeight))
+    onMove?.({action:'start',id,top:target.getBoundingClientRect().top,...initial})
+    const nextTop=p=>clamp(positions[id]+p.clientY-e.clientY+rail.scrollTop-scroll,
+      0,Math.max(0,rail.scrollHeight-target.offsetHeight))
     target.onpointermove=p=>{
-      // Only the vertical axis moves the rail. Sliding over the preview is still a click.
+      // Sliding horizontally over the preview is still a click.
       if(Math.abs(point(p).y-initial.y)>6)drag.current.moved=true
       if(!drag.current.moved)return
       suppressClick.current=true
-      if(onMove)onMove({action:'change',...point(p)})
-      else place(nextTop(p))
+      if(onMove)onMove({action:'change',id,...point(p)})
+      else place({id,top:nextTop(p)})
     }
     target.onpointerup=target.onpointercancel=target.onlostpointercapture=p=>{
       target.onpointermove=target.onpointerup=target.onpointercancel=target.onlostpointercapture=null
       const cancel=p.type!=='pointerup'
       const moved=drag.current.moved
       drag.current=null
-      if(onMove)onMove({action:cancel||!moved?'cancel':'end',...point(p)})
-      else if(moved&&!cancel)onPosition?.(nextTop(p))
+      if(onMove)onMove({action:cancel||!moved?'cancel':'end',id,...point(p)})
+      else if(moved&&!cancel)onPosition?.(moveBookmark(positions,id,nextTop(p),innerHeight))
       place(null)
       if(moved)collapse()
     }
@@ -70,20 +74,20 @@ export default function Bookmarks({notes,side,onOpen,onExpand,onMove,position,on
     if(active!==null&&!notes.some(n=>n.id===active))collapse()
   },[active,notes])
   if(!notes.length)return null
-  const top=offset??position
-  const height=Math.min(innerHeight*.9,notes.length*40+8)
   return <div className="bookmarks-root" data-side={side} role="group"
-    ref={root} style={Number.isFinite(top)?{top:clamp(top,0,Math.max(0,innerHeight-height)),transform:'none'}:undefined}
+    ref={root} data-independent={positions?'':undefined}
     aria-label={side==='left'?'左侧收起的便签':'右侧收起的便签'} onPointerLeave={leave}>
     {notes.map(note=>{
       const label=preview(note)
       const kind=Object.hasOwn(papers,note.style)?note.style:'butter'
       const font=Object.hasOwn(fonts,note.font)?face(note.font):undefined
+      const moving=offset?.id===note.id
       return <button key={note.id} type="button" className="bookmark-tab"
+        style={positions?{top:moving?offset.top:positions[note.id],zIndex:moving?1:undefined}:undefined}
         data-paper={kind} data-peek={active===note.id?'':undefined}
         aria-label={'打开便签 · '+label}
         title="单击取回，上下拖动调整位置"
-        onPointerDown={start}
+        onPointerDown={e=>start(e,note.id)}
         onPointerEnter={()=>enter(note.id)}
         onFocus={e=>{if(e.target.matches(':focus-visible'))enter(note.id)}}
         onBlur={leave}

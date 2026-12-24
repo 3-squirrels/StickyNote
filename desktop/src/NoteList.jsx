@@ -1,6 +1,7 @@
 import React,{useState} from 'react'
 import {ArrowLeft,ArrowUUpLeft,MagnifyingGlass,PencilSimple,X} from '@phosphor-icons/react'
 import {Decoration,Icon,Paper} from './Paper'
+import {MiniMenu} from './Mini'
 import {preview} from './model'
 
 const locations={all:'全部',desktop:'桌面',side:'侧边',archived:'已收起'}
@@ -22,6 +23,7 @@ export default function NoteList({panel,notes,settings,patch,show,close}) {
   if(current)return <>
     <div className="pop-title">
       <button className="list-back" onClick={()=>edit(null)}><ArrowLeft size={16}/>返回列表</button>
+      <MiniMenu key={current.id} note={current} patch={p=>patch(current.id,p)}/>
       <Icon icon={X} name="关闭" onClick={close}/>
     </div>
     <div className="peek"><Paper note={current} settings={settings}

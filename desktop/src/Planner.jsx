@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Bell, BellRinging, CalendarBlank, CaretDown, CaretLeft, CaretRight, Check,
   Clock, LinkSimple, ListChecks, Microphone, PencilSimple, Plus, Trash, X,
@@ -8,6 +8,8 @@ import {
   saveItem, scheduledAt, toggleTask,
 } from './plannerModel.js'
 import WeekPicker from './WeekPicker.jsx'
+import DateTimeField from './DateTimeField'
+import {lineReminderAt, scheduledLines} from './lineReminders'
 import './planner.css'
 
 const weekdays = ['日', '一', '二', '三', '四', '五', '六']
@@ -24,14 +26,14 @@ function IconButton({ icon: Icon, label, onClick, className = '', ...props }) {
   )
 }
 
-function DatePicker({ day, today, value, onSelect, expanded, onExpand }) {
+function DatePicker({ day, today, items, onSelect, expanded, onExpand }) {
   const current = localDay(day)
   const year = current.getFullYear()
   const month = current.getMonth()
   const offset = (new Date(year, month, 1).getDay() + 6) % 7
   const first = dateKey(new Date(year, month, 1))
   const week = Math.floor((offset + current.getDate() - 1) / 7)
-  const marked = new Set([...value.events, ...value.tasks].map(item => item.date))
+  const marked = new Set(items.map(item => item.date))
   function selectDay(next) {
     onSelect(next)
     onExpand(false)
@@ -79,15 +81,16 @@ function DatePicker({ day, today, value, onSelect, expanded, onExpand }) {
   )
 }
 
-function Upcoming({ value, now, onShow }) {
-  const upcoming = [...value.events, ...value.tasks].filter(t => !t.done && !t.sent && reminderAt(t) > now)
-    .sort((a, b) => reminderAt(a) - reminderAt(b)).slice(0, 3)
+function Upcoming({ items, now, onShow }) {
+  const at = item => item.kind==='line' ? lineReminderAt(item) : reminderAt(item)
+  const upcoming = items.filter(t => !t.done && !t.sent && at(t) > now)
+    .sort((a, b) => at(a) - at(b)).slice(0, 3)
   return (
     <div className="sp-upcoming">
       <h3><Bell size={17} />接下来的提醒</h3>
       {upcoming.length === 0 && <p>暂无即将到来的提醒。</p>}
       {upcoming.map(item => {
-        const when = reminderAt(item)
+        const when = at(item)
         return (
           <button type="button" key={item.id} onClick={() => onShow(item)}>
             <time>{dateKey(when) === dateKey(now) ? '今天' : dayText(when)} {clockText(when)}</time>
@@ -202,8 +205,8 @@ function ItemEditor({ value, kind, initial, onCancel, onSave }) {
               onPicked={() => titleInput.current?.focus({preventScroll:true})}/> :
             <div className={'sp-when' + (!isTask ? ' sp-event-time' : '')}>
               <label>日期
-                <input type="date" aria-label="日期" min="1000-01-01" max="9999-12-31" required
-                  value={draft.date} onChange={e => update({ date: e.target.value, follow: false })} />
+                <DateTimeField type="date" label="日期" value={draft.date}
+                  onChange={date => update({ date, follow: false })} />
               </label>
               <div>
                 <div className="sp-time-label">
@@ -211,12 +214,12 @@ function ItemEditor({ value, kind, initial, onCancel, onSave }) {
                   {draft.time && <button type="button" aria-label="清除时间"
                     onClick={() => update({ time: '', endTime: '', follow: false, minutes: automatic ? undefined : 0 })}>清除</button>}
                 </div>
-                <input id="sp-time" type="time" aria-label="时间" value={draft.time}
-                  onChange={e => update({ time: e.target.value, endTime: e.target.value ? draft.endTime : '', follow: false })} />
+                <DateTimeField id="sp-time" type="time" label="时间" value={draft.time}
+                  onChange={time => update({ time, follow: false })} />
               </div>
               {!isTask && <label>结束时间{draft.endTime === '24:00' ? '（次日）' : '（可选）'}
-                <input type="time" aria-label="结束时间" value={draft.endTime === '24:00' ? '00:00' : draft.endTime || ''}
-                  disabled={!draft.time} onChange={e => update({ endTime: e.target.value === '00:00' ? '24:00' : e.target.value })}/>
+                <DateTimeField type="time" label="结束时间" value={draft.endTime === '24:00' ? '00:00' : draft.endTime}
+                  clearable disabled={!draft.time} onChange={endTime => update({ endTime: endTime === '00:00' ? '24:00' : endTime })}/>
               </label>}
             </div>}
             <fieldset className="sp-remind" aria-label="提前提醒">
@@ -265,41 +268,58 @@ function ReminderButton({ item, onEdit }) {
   )
 }
 
-function TaskRow({ item, source, now, onToggle, onEdit }) {
+function AgendaRow({ item, source, now, onToggle, onEdit, addTask }) {
   const time = scheduledAt(item)
-  const overdue = !item.done && time && time < now
+  const event = item.kind === 'event', line = item.kind === 'line'
+  const overdue = !event && !item.done && time && time < now
   return (
-    <div className={'sp-task' + (item.done ? ' sp-done' : '')} data-item={item.id}>
-      <button type="button" className="sp-check" role="checkbox" aria-checked={item.done}
+    <div className={'sp-task' + (item.done ? ' sp-done' : '')} data-item={item.id} data-kind={item.kind}>
+      <time className={overdue ? 'sp-overdue' : ''}>{item.time || '待定'}
+        {item.endTime && <span>{item.endTime}</span>}
+      </time>
+      {event ? <CalendarBlank size={19} weight="duotone" aria-hidden/> :
+      <button type="button" className="sp-check" role="checkbox" aria-checked={!!item.done}
         aria-label={item.title} onClick={onToggle}>
         {item.done && <Check size={14} weight="bold" />}
-      </button>
-      <button type="button" className="sp-title" onClick={onEdit}>
+      </button>}
+      <button type="button" className="sp-title" onClick={onEdit} title={line?'查看原便签':undefined}>
         <span>{item.title}</span>
-        {(source || time) && <small>
-          {time && <span className={overdue ? 'sp-overdue' : ''}>
-            <Clock size={14} />{item.time}{overdue && ' 已逾期'}
-          </span>}
+        <small>
+          <span>{event?'日程':line?'便签':'待办'}</span>
+          {line && item.noteTitle && <span>{item.noteTitle}</span>}
           {source && <span><LinkSimple size={14} />{source.title}</span>}
-        </small>}
+          {overdue && <span className="sp-overdue">已逾期</span>}
+        </small>
       </button>
-      <ReminderButton item={item} onEdit={onEdit} />
-      <IconButton icon={PencilSimple} label={'编辑待办 ' + item.title} className="sp-pencil" onClick={onEdit} />
+      {line ? <button type="button" className="sp-link" onClick={onEdit}>查看便签</button> :
+        <ReminderButton item={item} onEdit={onEdit} />}
+      {event && <button type="button" className="sp-link" onClick={()=>addTask(item)}>
+        <Plus size={13} weight="bold" />加待办
+      </button>}
+      {!line && <IconButton icon={PencilSimple} label={(event?'编辑日程 ':'编辑待办 ') + item.title}
+        className="sp-pencil" onClick={onEdit} />}
     </div>
   )
 }
 
-export default function Planner({ value = emptyPlanner(), onChange, focusItem, onFocusHandled }) {
-  const [day, setDay] = useState(() => dateKey())
+export default function Planner({ value = emptyPlanner(), active, notes, onToggleLine, onOpenLine, onChange, focusItem, onFocusHandled }) {
+  const [picked, pick] = useState(null)
   const [expanded, setExpanded] = useState(false)
   const [editor, setEditor] = useState(null)
   const [now, setNow] = useState(() => new Date())
   const [highlight, setHighlight] = useState(null)
   const scroll = useRef(null)
   const today = dateKey(now)
+  const day = picked || today
+  const setDay = date => pick(date===today ? null : date)
   const current = localDay(day)
-  const events = value.events.filter(item => item.date === day).sort(byTime)
-  const tasks = value.tasks.filter(item => item.date === day).sort(byTime)
+  const items = useMemo(()=>[
+    ...value.events.map(item=>({...item,kind:'event'})),
+    ...value.tasks.map(item=>({...item,kind:'task'})),
+    ...scheduledLines(notes)
+  ],[value,notes])
+  const agenda = items.filter(item => item.date === day).sort(byTime)
+  const tasks = agenda.filter(item => item.kind!=='event')
   const completed = tasks.filter(item => item.done).length
   const previous = days => setDay(dateKey(localDay(day, days)))
   const edit = (kind, initial) => setEditor({ kind, initial })
@@ -314,6 +334,13 @@ export default function Planner({ value = emptyPlanner(), onChange, focusItem, o
     setHighlight({ id: item.id })
   }
 
+  useLayoutEffect(() => {
+    if (!active) return
+    setNow(new Date())
+    pick(null)
+    setExpanded(false)
+    scroll.current.scrollTop = 0
+  }, [active])
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 15000)
     return () => clearInterval(timer)
@@ -342,19 +369,15 @@ export default function Planner({ value = emptyPlanner(), onChange, focusItem, o
   return (
     <section className="sn-plan" aria-label="每日计划">
       <aside className="sp-aside" data-expanded={expanded}>
-        <DatePicker value={value} day={day} today={today} onSelect={setDay}
+        <DatePicker items={items} day={day} today={today} onSelect={setDay}
           expanded={expanded} onExpand={setExpanded} />
-        <Upcoming value={value} now={now} onShow={showItem} />
+        <Upcoming items={items} now={now} onShow={showItem} />
       </aside>
       <div className="sp-page">
         <header className="sp-day">
           <h2>
             {dayText(current)} <span>星期{weekdays[current.getDay()]}</span>
-            <input type="date" value={day} min="1000-01-01" max="9999-12-31"
-              title="跳转到日期" aria-label="跳转到日期"
-              onChange={e => {
-                if (e.target.value && e.target.validity.valid) setDay(e.target.value)
-              }} />
+            <DateTimeField type="date" value={day} label="跳转到日期" onChange={setDay} />
           </h2>
           <div>
             <IconButton label="前一天" icon={CaretLeft} onClick={() => previous(-1)} />
@@ -363,46 +386,24 @@ export default function Planner({ value = emptyPlanner(), onChange, focusItem, o
           </div>
         </header>
         <div className="sp-scroll" ref={scroll}>
-          <section>
-            <div className="sp-heading">
-              <CalendarBlank size={20} weight="duotone" />
-              <h3>日程</h3>
-              <button type="button" className="sp-add" onClick={addEvent}><Plus size={15} weight="bold" />添加日程</button>
-            </div>
-            {events.map(item => (
-              <div key={item.id} className="sp-event" data-item={item.id}>
-                <time>{item.time || '待定'}{item.endTime && <span>{item.endTime}</span>}</time>
-                <i />
-                <button type="button" className="sp-title" onClick={() => edit('event', item)}>
-                  <span>{item.title}</span>
-                </button>
-                <ReminderButton item={item} onEdit={() => edit('event', item)} />
-                <button type="button" className="sp-link" onClick={() => addTask(item)}>
-                  <Plus size={13} weight="bold" />加待办
-                </button>
-                <IconButton icon={PencilSimple} className="sp-pencil" label={'编辑日程 ' + item.title}
-                  onClick={() => edit('event', item)} />
-              </div>
-            ))}
-            {!events.length && <button type="button" className="sp-empty" onClick={addEvent}>
-              <Clock size={18} />{today === day ? '今天' : '这天'}有哪些安排？
-            </button>}
-          </section>
-          <section>
+          <section className="sp-agenda">
             <div className="sp-heading">
               <ListChecks size={21} weight="duotone" />
-              <h3>计划单</h3>
-              {tasks.length > 0 && <span className="sp-progress" aria-live="polite">
-                已完成 {completed}/{tasks.length}
-              </span>}
+              <h3>{today===day?'今日计划单':'计划单'}</h3>
+              <button type="button" className="sp-add" onClick={addEvent}><Plus size={15} weight="bold" />添加日程</button>
               <button type="button" className="sp-add" onClick={() => addTask()}><Plus size={15} weight="bold" />添加待办</button>
             </div>
-            {tasks.length > 0 && <progress max={tasks.length} value={completed} aria-label="计划进度" />}
-            {tasks.map(item =>
-              <TaskRow item={item} key={item.id} now={now} source={value.events.find(e => e.id === item.eventId)}
-                onEdit={() => edit('task', item)} onToggle={() => onChange(toggleTask(value, item.id))} />
+            {tasks.length > 0 && <div className="sp-progress" aria-live="polite">
+              <progress max={tasks.length} value={completed} aria-label="计划进度" />
+              已完成 {completed}/{tasks.length}
+            </div>}
+            {agenda.map(item =>
+              <AgendaRow item={item} key={item.id} now={now} addTask={addTask}
+                source={item.eventId && value.events.find(e => e.id === item.eventId)}
+                onEdit={() => item.kind==='line'?onOpenLine(item):edit(item.kind,item)}
+                onToggle={() => item.kind==='line'?onToggleLine(item):onChange(toggleTask(value,item.id))} />
             )}
-            {!tasks.length && <button type="button" className="sp-empty" onClick={() => addTask()}>
+            {!agenda.length && <button type="button" className="sp-empty" onClick={() => addTask()}>
               <PencilSimple size={18} />写下第一件要做的事
             </button>}
           </section>

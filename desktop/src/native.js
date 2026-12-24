@@ -1,5 +1,5 @@
 import {invoke, isTauri} from '@tauri-apps/api/core'
-import {listen} from '@tauri-apps/api/event'
+import {getCurrentWebviewWindow} from '@tauri-apps/api/webviewWindow'
 
 // Serialize editor actions within a window. A slow save must never overwrite a
 // newer one, and a drag must always finish after its last move.
@@ -9,7 +9,9 @@ export async function connectDesktop() {
   const queued = []
   let sequence = Promise.resolve()
   const call = (method, input = null) => invoke('desktop', {method,input})
-  await listen('sticky', ({payload}) => {
+  // Match Rust's WebviewWindow target. A global listener also receives other
+  // windows' snapshots, e.g. a bookmark group splitting during a drag.
+  await getCurrentWebviewWindow().listen('sticky', ({payload}) => {
     if (payload.type === 'drain') {
       // Wait for pending edits even if a large image is still being saved.
       sequence.then(() => call('drained',payload.token))

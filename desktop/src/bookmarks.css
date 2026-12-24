@@ -6,7 +6,9 @@
   scrollbar-width:none;overscroll-behavior:contain;pointer-events:none;
   --slide:calc(11px - 100%);
 }
-.in-browser .bookmarks-root{max-height:90dvh}
+.bookmarks-root[data-independent]{top:4px;height:calc(100dvh - 8px);padding:0}
+.bookmarks-root[data-independent] .bookmark-tab{position:absolute;left:0}
+.bookmarks-root[data-independent][data-side="right"] .bookmark-tab{right:0;left:auto}
 .bookmarks-root[data-side="left"]{left:0}
 .bookmarks-root[data-side="right"]{right:0;align-items:flex-end;--slide:calc(100% - 11px)}
 .bookmark-tab{

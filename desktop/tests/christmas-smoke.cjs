@@ -42,6 +42,8 @@ async function switchPaper(page, card) {
   await button(card, '样式').click()
   const popup = page.locator('.paper-pop[data-popup="style"]')
   await popup.waitFor()
+  const [paper, panel] = await Promise.all([card.boundingBox(), popup.boundingBox()])
+  assert.ok(panel.x >= paper.x + paper.width || panel.x + panel.width <= paper.x, '样式面板不能盖住纸面')
   assert.equal(await popup.getByRole('button', { name: /^(应用|取消)$/ }).count(), 0)
   const styles = Object.keys(papers).filter(key => key !== 'butter')
   for (const style of [...styles, 'butter']) {
@@ -76,9 +78,28 @@ async function toggleSnow(card, enabled) {
     const durations = await particles.evaluateAll(items => items.map(el =>
       el.getAnimations().find(a => a.animationName === 'note-snowfall').effect.getTiming().duration))
     assert.ok(new Set(durations).size > 1 && durations.every(ms => ms >= 8000 && ms <= 14000), '雪花应慢速错落飘下')
+    const ground = await card.locator('.snow-ground svg').evaluate(bank => {
+      const paper = bank.closest('.sheet')
+      const edge = paper.getBoundingClientRect().bottom
+      const animation = bank.getAnimations().find(a => a.animationName === 'snow-gather')
+      animation.pause()
+      const depths = [0, .3, 1].map(phase => {
+        animation.currentTime = animation.effect.getTiming().duration * phase
+        return edge - bank.querySelector('path').getBoundingClientRect().top
+      })
+      const controls = [...paper.querySelectorAll('.snow-toggle,.mini-grab,.mini-resize')]
+      const clickable = controls.filter(el => {
+        const r = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(r.left+r.width/2, r.bottom-2))
+      }).length
+      return { depths, clickable }
+    })
+    const [start, middle, full] = ground.depths
+    assert.ok(start <= 0 && middle > 0 && full > middle && full <= 14, '底边应逐渐积起薄雪')
+    assert.equal(ground.clickable, 3, '积雪不能挡住开关、拖动和缩放')
     await checkCorners(card)
   } else {
-    await card.locator('.note-snow, .snow-fall, .snow-cap, .sticker-snow').first().waitFor({ state: 'detached' })
+    await card.locator('.note-snow, .snow-fall, .snow-cap, .snow-ground, .sticker-snow').first().waitFor({ state: 'detached' })
   }
 }
 
@@ -111,6 +132,10 @@ async function stickers(page, card) {
     await card.hover()
     await button(card, '贴纸').click()
     if (item.id === 'santa') {
+      const picker = page.locator('.paper-pop[data-popup="stickers"]')
+      await picker.waitFor()
+      const [paper, panel] = await Promise.all([card.boundingBox(), picker.boundingBox()])
+      assert.ok(panel.y >= paper.y + paper.height, '贴纸面板应在纸张下方')
       await button(page.locator('.sticker-groups'), '锅小酥').click()
       assert.equal(await page.locator('.paper-pop .pop-title').innerText(), '贴纸')
       assert.equal(await page.locator('.choose-sticker[data-group="guo"] button').count(), 6)
@@ -203,6 +228,7 @@ async function stickerLayers(page) {
 
 async function reminder(page, card) {
   await card.hover()
+  await button(card, '打开菜单').click()
   await button(card, '设置').click()
   const settings = page.locator('.preferences')
   await button(settings, '提醒角色').click()
@@ -277,6 +303,7 @@ async function exercise(page) {
   await toggleSnow(large, false)
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('sticky-v1')).notes.every(n => !n.snow))
   await large.hover()
+  await button(large, '打开菜单').click()
   await button(large, '设置').click()
   const settings = page.locator('.preferences')
   await button(settings, '提醒角色').click()

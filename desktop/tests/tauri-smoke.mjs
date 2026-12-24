@@ -23,7 +23,7 @@ async function exercise() {
   const el = selector => wait(() => document.querySelector(selector), selector)
   const click = async selector => (await el(selector)).click()
   const check = (value,label) => { if (!value) throw Error(label) }
-  window.addEventListener('error', e => report('error',e.message))
+  window.addEventListener('error', e => report('error',e.error?.stack || e.message))
   try {
     const host = await wait(() => window.stickyHost,'native bridge')
     const {role} = host
@@ -42,33 +42,68 @@ async function exercise() {
       await el('.mode-panel .panel-bar')
       document.querySelector('.mini-back').click()
       await el('.mode-mini .mini-window')
-      await click('[aria-label="设置"]')
+      await click('[aria-label="打开菜单"]')
+      const menu = await el('.mini-menu')
+      await wait(() => {
+        const paper = document.querySelector('.mini-window .sheet').getBoundingClientRect()
+        const rect = menu.getBoundingClientRect()
+        return (rect.left>=paper.right || rect.right<=paper.left) && rect.left>=0 && rect.right<=innerWidth
+      },'menu outside paper')
+      await click('.mini-menu [aria-label="设置"]')
       await click('.pref-character')
       await click('.character-options [aria-label="圣诞老人"]')
       await click('.pref-save')
       await wait(async () => (await host.load()).settings.character === 'santa','save reminder character')
       await el('.mini-window .snow-toggle[aria-pressed="false"]')
       await report('editor')
-      document.querySelector('.mini-top [aria-label="新建便签"]').click()
-      const child = await wait(async () => (await host.load()).notes.find(n => n.title==='restored'),'bookmark restore')
-      check(child.desktop && !child.hidden && child.snow,'independent child with snow')
       const opened = new Promise(resolve => host.subscribe(event => {
-        if (event.type === 'focus-item' && event.id === child.id) resolve()
+        if (event.type === 'focus-item' && event.kind === 'event' && event.id === state.front) resolve()
       }))
-      await host.remind([{id:child.id, kind:'event', title:'test', time:'12:00'}])
-      await report('main')
+      await host.remind([{id:state.front, kind:'event', title:'test', time:'12:00'}])
       await opened
+      await click('.mode-panel .mini-back')
+      await el('.mode-mini .mini-window')
+      document.querySelector('.mini-top [aria-label="新建便签"]').click()
+      // The child writes this title only after opening the real line reminder.
+      const child = await wait(async () => (await host.load()).notes.find(n => n.title==='restored'),'focus restored line')
+      check(child.desktop && !child.hidden && child.snow,'independent child with snow')
+      check(child.lineReminders[1].sent,'line reminder delivered')
+      // Add three temporary tabs only to this isolated native profile. The
+      // editor will replace the fixture when the moved tab asks to reopen.
+      const saved = await host.load()
+      const tabs = ['upper','middle','lower'].map(id => ({
+        ...saved.notes[0],id,hidden:'right',title:id
+      }))
+      const reopened = new Promise(resolve => host.subscribe(event => {
+        if (event.type==='restore-note' && event.id==='middle') resolve()
+      }))
+      check(await host.save({...saved,notes:[...saved.notes,...tabs]}),'three adjacent tabs')
+      await reopened
+      await host.save(saved)
+      await report('main')
       await host.window('quit')
     } else if (role === 'note') {
       await el('.mini-window')
       const {note} = await host.load()
-      const title = note.title === 'saved' ? 'restored' : 'saved'
-      if (title === 'saved') {
+      const source = crypto.randomUUID()
+      let seq = 0
+      async function edit(patch) {
+        await host.send({type:'patch-note',id:note.id,patch,source,seq:++seq})
+        await wait(async () => (await host.load()).acks?.[note.id]?.[source]===seq,'child edit acknowledgement')
+      }
+      const restored = note.title === 'saved'
+      if (!restored) {
         const snow = await el('.snow-toggle[aria-pressed="false"]')
         snow.click()
         await wait(async () => (await host.load()).note.snow,'child snow saved')
         for (const name of ['圣诞老人','圣诞围巾']) {
           await click('.tools [aria-label="贴纸"]')
+          const picker = await el('.paper-pop[data-popup="stickers"]')
+          await wait(() => {
+            const paper = document.querySelector('.mini-window .sheet').getBoundingClientRect()
+            const rect = picker.getBoundingClientRect()
+            return rect.top>=paper.bottom && rect.bottom<=innerHeight
+          },'stickers below paper')
           await click('.sticker-groups [data-group="christmas"]')
           await click(`.choose-sticker [aria-label="${name}"]`)
           await click('.sticker-edit [aria-label="完成"]')
@@ -80,39 +115,86 @@ async function exercise() {
         check(rect.right <= innerWidth && rect.bottom <= innerHeight,'layer menu fits')
         Array.from(menu.children).find(btn => btn.textContent==='置于底层').click()
         await wait(async () => (await host.load()).note.stickers[0]?.type==='santa-scarf','save layer order')
+        await click('.sticker-edit [aria-label="完成"]')
       }
       check(document.querySelector('.decal').dataset.type==='santa-scarf','scarf remains behind Santa')
       await el('.snow-cap')
       await el('.decal[data-type="santa"] .sticker-snow path[d^="M"]')
-      const source = crypto.randomUUID()
-      await host.send({type:'patch-note',id:note.id,patch:{title},source,seq:1})
-      await wait(async () => (await host.load()).acks?.[note.id]?.[source]===1,'child edit acknowledgement')
-      if (title === 'saved') {
+      const second = '[aria-label="清单第 2 行"]'
+      if (!restored) {
+        await edit({title:'saved',text:'第一项\n带上礼物'})
+        await wait(() => document.querySelector('.paper-body')?.value==='第一项\n带上礼物','child text rendered')
+        await click('.tools [aria-label="清单模式"]')
+        const row = await el(second)
+        const start = Date.now()
+        row.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:innerWidth-5,clientY:innerHeight-5}))
+        const form = await el('.line-reminder')
+        const rect = form.getBoundingClientRect()
+        check(rect.left>=0 && rect.top>=0 && rect.right<=innerWidth && rect.bottom<=innerHeight,'line reminder fits')
+        Array.from(form.querySelectorAll('.alarm-shortcuts button')).find(btn => btn.textContent==='提前 10 分钟').click()
+        await click('.alarm-actions .primary')
+        const alarm = await wait(async () => (await host.load()).note.lineReminders?.[1],'line reminder saved')
+        const at = +new Date(alarm.date+'T'+alarm.time)
+        check(alarm.id && alarm.minutes===10 && at >= start+14*60000 && at <= Date.now()+15*60000,'ten minutes before default time')
         await report('child',screen.availWidth)
         await host.gesture({action:'move',x:100,y:100})
         await host.gesture({action:'end',x:screen.availWidth-1,y:100})
         await report('docked')
       } else {
+        const alarm = note.lineReminders[1]
+        const row = await el(second)
+        check(!note.lineReminders[0] && alarm.minutes===10 && !alarm.sent && row.value==='带上礼物','restored second line')
+        check(row.parentElement.querySelector('.line-alarm time')?.textContent===alarm.time,'restored alarm badge')
+        document.querySelector('.paper-list textarea').focus()
+        // Place the event ten minutes ahead so the real native poll delivers its reminder now.
+        const eventTime = new Date(Date.now()+10*60000)
+        const local = new Date(+eventTime-eventTime.getTimezoneOffset()*60000).toISOString()
+        await edit({lineReminders:[null,{...alarm,date:local.slice(0,10),time:local.slice(11,16)}]})
+        await wait(() => document.activeElement===row,'open reminder focuses second line')
         await report('restored')
+        await edit({title:'restored'})
       }
     } else if (role === 'bookmarks') {
       check(host.id === 'right','right bookmark')
       const button = await el('.bookmarks-root .bookmark-tab')
+      const {notes} = await host.load()
+      if (notes[0].id==='upper' || notes[0].id==='lower') {
+        if (notes.length===1) return
+        const middle = document.querySelectorAll('.bookmark-tab')[1]
+        check(middle.textContent.includes('middle'),'middle tab')
+        const top = middle.getBoundingClientRect().top
+        await host.bookmark({expand:true})
+        for (const [action,y] of [['start',60],['change',160],['change',240],['end',280]]) {
+          await host.bookmark({move:{action,id:'middle',top,y}})
+        }
+        await wait(() => document.querySelectorAll('.bookmark-tab').length===1,'isolated moving tab')
+        check(document.querySelector('.bookmark-tab')===middle,'drag kept original element')
+        await report('independent-drag')
+        middle.click()
+        return
+      }
       check(button.textContent.includes('saved'),'bookmark preview')
       await host.bookmark({expand:true})
       await report('bookmark')
       button.click()
     } else if (role === 'reminder') {
       await el('.doodle-reminder[data-character="santa"] .santa-scene')
-      await report('reminder')
       const {due} = await host.load()
-      await host.send({type:'focus-item',kind:'event',id:due[0].id})
+      const open = await el('.doodle-open')
+      if (due[0].kind === 'line') {
+        check(open.textContent.trim()==='查看便签' && document.querySelector('.doodle-task').textContent==='带上礼物','line reminder content')
+        await report('line-reminder')
+      } else {
+        check(open.textContent.trim()==='查看日程','event reminder content')
+        await report('reminder')
+      }
+      open.click()
     }
   } catch (error) { await report('error',String(error)) }
 }
 
 const profile = await mkdtemp(join(tmpdir(),'sticky-tauri-'))
-const expected = new Set(['editor','child','bookmark','restored','main','reminder'])
+const expected = new Set(['editor','child','bookmark','restored','main','reminder','line-reminder','independent-drag'])
 let child, timer, server
 try {
   const finished = new Promise((resolve,reject) => {
@@ -158,12 +240,19 @@ try {
   const read = async name => JSON.parse(await readFile(join(profile,name),'utf8'))
   const state = await read('studio.json')
   const positions = await read('windows.json')
+  const at = id => positions['@bookmark:right:'+id].y
+  assert.equal(at('lower')-at('upper'),80)
+  assert.equal(at('middle')-at('upper'),40+220)
   assert.equal(state.notes.length,2)
   assert.equal(state.acks,undefined)
   const [main,other] = state.notes.map(n => positions[n.id])
   assert.equal(main.height,374)
   assert.ok(main.x !== other.x || main.y !== other.y)
   assert.equal(state.notes[1].title,'restored')
+  assert.equal(state.notes[1].text,'第一项\n带上礼物')
+  assert.equal(state.notes[1].lineReminders[0],null)
+  assert.equal(state.notes[1].lineReminders[1].minutes,10)
+  assert.equal(state.notes[1].lineReminders[1].sent,true)
   assert.equal(state.notes[0].snow,false)
   assert.equal(state.notes[1].snow,true)
   assert.deepEqual(state.notes[1].stickers.map(s => s.type),['santa-scarf','santa'])

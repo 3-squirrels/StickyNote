@@ -1,7 +1,9 @@
-import React,{useEffect,useRef,useState} from 'react'
+import React,{useCallback,useEffect,useRef,useState} from 'react'
+import {createPortal} from 'react-dom'
 import {ArrowLeft, BookOpenText, CalendarDots, DotsSix, DotsThree, ArrowsOutSimple, GearSix,
-  Archive, MagnifyingGlass, Plus, PushPin, SidebarSimple, Trash, X} from '@phosphor-icons/react'
-import {Paper,Icon,host} from './Paper'
+  Archive, ImageSquare, LockKey, LockKeyOpen, MagnifyingGlass, Plus, PushPin, Recycle, SidebarSimple, Trash, X} from '@phosphor-icons/react'
+import {Paper,Icon,host,addPhoto} from './Paper'
+import {useSidePanel} from './useSidePanel'
 import {clamp} from './model'
 import {edgeHeight,topEdges} from './topEdges.mjs'
 import './mini.css'
@@ -22,27 +24,56 @@ function Today({show}) {
   </div>
 }
 
-function MiniMenu({close,go,open,archive}) {
+export function MiniMenu({note,patch,go,open}) {
+  const [trigger,show]=useState(null)
   const el=useRef()
+  const close=useCallback(()=>show(null),[])
+  useSidePanel({trigger,panel:el,host,close,width:154,height:350})
   useEffect(()=>{
-    const outside=e=>{if(!el.current?.contains(e.target))close()}
-    const escape=e=>{if(e.key==='Escape')close()}
-    window.addEventListener('pointerdown',outside)
-    window.addEventListener('keydown',escape)
-    return ()=>{
-      window.removeEventListener('pointerdown',outside)
-      window.removeEventListener('keydown',escape)
+    if(!trigger)return
+    const outside=e=>{if(!trigger.contains(e.target)&&!el.current?.contains(e.target))show(null)}
+    const escape=e=>{
+      if(e.key!=='Escape')return
+      e.stopPropagation()
+      show(null)
+      trigger.focus({preventScroll:true})
     }
-  },[close])
-  const options=[
-    [MagnifyingGlass,'全部便签',()=>open('search')],
-    [CalendarDots,'每日计划',()=>go(1)],[BookOpenText,'笔记',()=>go(2)],
-    [Archive,'收起这张',archive],
-    [Trash,'回收站',()=>open('trash')],[GearSix,'设置',()=>open('settings')]
-  ]
-  return <div className="mini-menu frost menu-list" ref={el}>
-    {options.map(([Glyph,label,run])=><button key={label} onClick={()=>{close();run()}}><Glyph/>{label}</button>)}
-  </div>
+    el.current.querySelector('button').focus({preventScroll:true})
+    window.addEventListener('pointerdown',outside,true)
+    window.addEventListener('focusin',outside)
+    window.addEventListener('keydown',escape,true)
+    return ()=>{
+      window.removeEventListener('pointerdown',outside,true)
+      window.removeEventListener('focusin',outside)
+      window.removeEventListener('keydown',escape,true)
+    }
+  },[trigger])
+  const item=(Glyph,label,run,style)=><button type="button" className={style} aria-label={label}
+    onClick={()=>{show(null);run()}}><Glyph/>{label}</button>
+  return <>
+    <Icon icon={DotsThree} name="打开菜单" aria-expanded={!!trigger}
+      onClick={e=>show(trigger?null:e.currentTarget)}
+      onContextMenu={e=>{e.preventDefault();e.stopPropagation();show(e.currentTarget)}}/>
+    {trigger&&createPortal(<div className="mini-menu frost menu-list" ref={el}>
+      <div className="mini-menu-scroll">
+        {item(note.locked?LockKeyOpen:LockKey,note.locked?'解除固定':'固定位置',()=>patch({locked:!note.locked}))}
+        {note.hidden!=='left'&&item(SidebarSimple,'收至左侧',()=>patch({hidden:'left',archived:false}))}
+        {item(ImageSquare,note.image?'更换照片':'添加照片',()=>addPhoto(patch))}
+        {note.image&&item(X,'移除照片',()=>patch({image:null,imageWidth:null}))}
+        {!note.archived&&item(Archive,'收起这张',()=>patch({archived:true,hidden:null}))}
+        {go&&open&&<>
+          <hr/>
+          {item(MagnifyingGlass,'全部便签',()=>open('search'))}
+          {item(CalendarDots,'每日计划',()=>go(1))}
+          {item(BookOpenText,'笔记',()=>go(2))}
+          {item(Recycle,'查看回收站',()=>open('trash'))}
+          {item(GearSix,'设置',()=>open('settings'))}
+        </>}
+      </div>
+      <hr/>
+      {item(Trash,'删除这张便签',()=>patch({deleted:true,hidden:null}),'danger')}
+    </div>,trigger.closest('.sheet,.note-list'))}
+  </>
 }
 
 const dimensions={width:328,height:324}
@@ -133,11 +164,11 @@ export function TopEdge({note,edge,origin=0,shown=false,enter}) {
 
 function TopNote({note,bounds,edge,...props}) {
   const [shown,reveal]=useState(false)
-  const moving=useRef(false),timer=useRef()
+  const moving=useRef(false),held=useRef(false),timer=useRef()
   const enter=()=>{clearTimeout(timer.current);reveal(true)}
   const leave=()=>{
     clearTimeout(timer.current)
-    if(!moving.current)timer.current=setTimeout(()=>reveal(false),180)
+    if(!moving.current&&!held.current)timer.current=setTimeout(()=>reveal(false),180)
   }
   useEffect(()=>()=>clearTimeout(timer.current),[])
   return <div onPointerEnter={enter} onPointerLeave={leave} onFocus={enter} onBlur={e=>{
@@ -145,12 +176,12 @@ function TopNote({note,bounds,edge,...props}) {
   }}>
     <TopEdge note={note} edge={edge} origin={bounds.left} shown={shown} enter={enter}/>
     {shown&&<Mini {...props} note={note} bounds={bounds} zIndex={2000000}
+      hold={value=>{held.current=value;if(value)clearTimeout(timer.current)}}
       onMoving={value=>{moving.current=value;if(value)clearTimeout(timer.current)}}/>}
   </div>
 }
 
-export function Mini({note,create,patch,settings,go,open,focus,bounds,zIndex,raise,onMoving}) {
-  const [menu,show]=useState(false)
+export function Mini({note,create,patch,settings,go,open,focus,bounds,zIndex,raise,onMoving,hold}) {
   const [pos,move]=useState(null)
   function start(e) {
     const target=e.target
@@ -194,10 +225,10 @@ export function Mini({note,create,patch,settings,go,open,focus,bounds,zIndex,rai
       patch(note.id,{hidden,browserRect:sideDock?bounds:result})
     }
   }
-  return <div className={'mini-window'+(host?' native':'')+(menu?' has-menu':'')}
+  return <div className={'mini-window'+(host?' native':'')}
     style={host?undefined:{...(pos||bounds),zIndex}} onPointerDownCapture={raise} onPointerDown={start}>
     <Paper key={note.id} note={note} patch={p=>patch(note.id,p)} settings={settings}
-      focus={focus===note.id} mini={{open,go}}>
+      focus={focus?.noteId===note.id?focus:null} mini={{open,go,hold}}>
       <div className="mini-top">
         <Today show={()=>go(1)}/>
         <div className="note-window-actions" role="group" aria-label="便签窗口操作">
@@ -211,7 +242,7 @@ export function Mini({note,create,patch,settings,go,open,focus,bounds,zIndex,rai
             onClick={()=>patch(note.id,{hidden:note.hidden==='top'?null:'top',archived:false})}/>
         </div>
         <Icon icon={Plus} name="新建便签" onClick={()=>create()}/>
-        <Icon icon={DotsThree} name="打开菜单" onClick={()=>show(true)}/>
+        <MiniMenu note={note} patch={p=>patch(note.id,p)} go={go} open={open}/>
         {host&&<Icon icon={X} name={host.role==='note'?'收起便签':'关闭窗口'} onClick={()=>host.window('close')}/>}
       </div>
       {!note.locked&&<>
@@ -219,7 +250,6 @@ export function Mini({note,create,patch,settings,go,open,focus,bounds,zIndex,rai
         <Icon icon={ArrowsOutSimple} name="调整便签大小" className="mini-resize"/>
       </>}
     </Paper>
-    {menu&&<MiniMenu {...{go,open}} archive={()=>patch(note.id,{archived:true})} close={()=>show(false)}/>}
   </div>
 }
 

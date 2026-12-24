@@ -1,8 +1,15 @@
-.note-snow,.snow-fall{position:absolute;inset:0;pointer-events:none;border-radius:inherit}
+.note-snow,.snow-fall,.snow-ground{position:absolute;inset:0;pointer-events:none;border-radius:inherit}
 .note-snow{z-index:-1;user-select:none}
 .snow-fall{overflow:hidden;inset:3px 0 1px}
-.butter .snow-fall{clip-path:polygon(0 0,100% 0,100% 87%,99% 91%,90% 99%,85% 100%,0 100%)}
+.butter :is(.snow-fall,.snow-ground){clip-path:polygon(0 0,100% 0,100% 87%,99% 91%,90% 99%,85% 100%,0 100%)}
 .ticket .snow-fall{inset-block:7px}
+/* One continuous ridge rises from below the edge, staying behind all controls. */
+.snow-ground{overflow:hidden}
+.snow-ground svg{position:absolute;bottom:0;left:0;width:100%;height:min(14px,6%);
+  filter:drop-shadow(0 -.7px .9px #58483522)}
+.ruled .snow-ground{mask:radial-gradient(circle at 16px 22px,transparent 5.5px,black 6.2px) 0 0/100% 44px}
+.ticket .snow-ground{mask:linear-gradient(black 0 0) top/100% calc(100% - 7px) no-repeat,conic-gradient(from -45deg at bottom,black 90deg,transparent 0) bottom/14px 7.5px repeat-x}
+.ticket .snow-ground svg{height:min(20px,10%)}
 .snow-cap{display:block;position:absolute;left:-1px;top:-14px;width:calc(100% + 2px);height:24px;filter:drop-shadow(0 1px 1px #58483529);transform-origin:50% 60%}
 :is(.paw,.glass) .snow-cap{left:9px;width:calc(100% - 18px)}
 .ticket .snow-cap{top:-10px}
@@ -17,6 +24,7 @@
 @media(prefers-reduced-motion:no-preference) {
   .snow-particle[data-landed]>*{opacity:0;scale:.15;transform-origin:bottom;transition:opacity .18s,scale .18s}
   .snow-cap{animation:snow-settle 5.5s ease-out both}
+  .snow-ground svg{animation:snow-gather 30s cubic-bezier(.2,.55,.55,1) both}
   .snow-particle{animation:note-snowfall var(--time) linear var(--start) infinite,
     snow-sway calc(var(--time) / 2) ease-in-out var(--start) infinite alternate}
   .snow-particle>svg{animation:snow-turn var(--time) ease-in-out var(--start) infinite alternate}
@@ -33,6 +41,7 @@
   to{translate:var(--drift) 0}
 }
 @keyframes snow-turn{from{transform:rotate(-32deg)}to{transform:rotate(68deg)}}
+@keyframes snow-gather{from{transform:translateY(100%)}to{transform:translateY(0)}}
 @keyframes snow-settle{
   from{opacity:.55;transform:scaleY(.2)}
   25%{opacity:1;transform:scaleY(.56)}

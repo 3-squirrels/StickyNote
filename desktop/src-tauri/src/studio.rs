@@ -1,5 +1,8 @@
 use crate::frame::{Dock, Drag, Frame};
-use crate::geometry::{fit, place_note, side_at, top_dock_hit, top_edges, Rect};
+use crate::geometry::{
+    bookmark_rect, bookmark_y, fit, place_note, side_at, top_dock_hit, top_edges, Rect,
+    BOOKMARK_PITCH,
+};
 use crate::screen::Screens;
 use crate::storage::{valid_studio, Store};
 use crate::{emit_main, show, show_main};
@@ -40,6 +43,68 @@ fn bookmark_data(state: &Value, side: &str) -> Vec<Value> {
             let font=if text(&n["font"]).is_empty(){&state["settings"]["font"]}else{&n["font"]};
             json!({"id":n["id"],"style":n["style"],"font":font,"title":short(&n["title"]),"text":short(&n["text"])})
         }).collect()
+}
+
+fn bookmark_key(side: &str, note: &Value) -> String {
+    format!("@bookmark:{side}:{}", text(&note["id"]))
+}
+
+// Share a small WebView between touching bookmarks. A gap is real desktop,
+// not a transparent strip intercepting clicks. An overfull rail can scroll.
+fn bookmark_groups(
+    side: &str,
+    area: Rect,
+    positions: &HashMap<String, Rect>,
+    notes: Vec<Value>,
+) -> Vec<(i32, Vec<Value>)> {
+    let mut rows: Vec<_> = notes
+        .into_iter()
+        .map(|n| (positions.get(&bookmark_key(side, &n)).map(|r| r.y), n))
+        .collect();
+    if rows.is_empty() {
+        return Vec::new();
+    }
+    let legacy = positions.get(&format!("@bookmarks:{side}")).map(|r| r.y);
+    // Keep the old rail and its existing order on first load.
+    if rows.iter().all(|(saved, _)| saved.is_none()) {
+        let start = bookmark_rect(side, area, rows.len(), false, legacy).y;
+        return vec![(start, rows.into_iter().map(|(_, n)| n).collect())];
+    }
+    // Reserve visible slots before fitting off-screen or new bookmarks.
+    let bottom = area.bottom().saturating_sub(BOOKMARK_PITCH + 8);
+    rows.sort_by_key(|(saved, _)| match saved {
+        Some(y) if (area.y..=bottom).contains(y) => 0,
+        Some(_) => 1,
+        None => 2,
+    });
+    let capacity = (area.height.saturating_sub(8).max(0) / BOOKMARK_PITCH) as usize;
+    let mut taken = Vec::new();
+    if rows.len() <= capacity {
+        for (saved, _) in &rows {
+            let Some(y) = bookmark_y(area, saved.unwrap_or(area.y), &taken) else {
+                break;
+            };
+            taken.push(y);
+        }
+    }
+    if taken.len() < rows.len() {
+        rows.sort_by_key(|(saved, _)| saved.unwrap_or(i32::MAX));
+        let start = bookmark_rect(side, area, rows.len(), false, rows[0].0).y;
+        return vec![(start, rows.into_iter().map(|(_, n)| n).collect())];
+    }
+    let mut placed: Vec<_> = taken.into_iter().zip(rows).collect();
+    placed.sort_by_key(|(y, _)| *y);
+    let mut groups: Vec<(i32, Vec<Value>)> = Vec::new();
+    for (y, (_, note)) in placed {
+        if let Some((top, group)) = groups.last_mut() {
+            if y - *top == group.len() as i32 * BOOKMARK_PITCH {
+                group.push(note);
+                continue;
+            }
+        }
+        groups.push((y, vec![note]));
+    }
+    groups
 }
 
 #[derive(Default)]
@@ -395,30 +460,70 @@ impl Studio {
     }
 
     fn bookmarks(&mut self, app: &AppHandle, side: &str) -> Result<()> {
-        let notes = bookmark_data(&self.state, side);
-        let label = format!("edge-{side}");
-        if notes.is_empty() {
-            return self.remove(&label);
-        }
-        let count = notes.len();
-        let data = json!({"notes":notes});
-        if let Some(f) = self.frames.get_mut(&label) {
-            let resized = f.payload["notes"].as_array().map(Vec::len) != Some(count);
-            f.sync(data);
-            if resized {
-                f.bookmark(f.screen, f.expanded, Some(f.rect.y))?;
+        let mut notes = bookmark_data(&self.state, side);
+        let mut available = Vec::new();
+        for (label, f) in &self.frames {
+            if f.role != "bookmarks" || f.id != side {
+                continue;
             }
-        } else {
-            let saved = self.positions.get(&format!("@bookmarks:{side}"));
-            let r = saved
-                .or_else(|| self.positions.get(text(&notes[0]["id"])))
-                .copied()
-                .unwrap_or(self.anchor);
-            let screen = self.screens.nearest(r);
-            let mut f = Frame::new(app, &label, "bookmarks", side, data, screen, r)?;
-            f.bookmark(screen, false, saved.map(|r| r.y))?;
-            show(&f.win, false);
-            self.frames.insert(label, f);
+            if f.drag.is_some() {
+                // Preserve the WebView and pointer capture of the dragged row.
+                let moving = f.payload["notes"].as_array().unwrap();
+                notes.retain(|note| !moving.iter().any(|n| n["id"] == note["id"]));
+            } else {
+                available.push((label.clone(), f.rect.y));
+            }
+        }
+        let anchor = notes
+            .iter()
+            .find_map(|n| self.positions.get(&bookmark_key(side, n)))
+            .or_else(|| self.positions.get(&format!("@bookmarks:{side}")))
+            .or_else(|| {
+                notes
+                    .first()
+                    .and_then(|n| self.positions.get(text(&n["id"])))
+            })
+            .copied()
+            .unwrap_or(self.anchor);
+        let screen = self.screens.nearest(anchor);
+        let mut groups = bookmark_groups(side, screen.area, &self.positions, notes);
+        // Keep unaffected windows in place when a rail splits above them.
+        groups.sort_by_key(|(y, _)| !available.iter().any(|(_, top)| top == y));
+        for (y, group) in groups {
+            let count = group.len();
+            let r = bookmark_rect(side, screen.area, count, false, Some(y));
+            for (i, n) in group.iter().enumerate() {
+                let row = Rect {
+                    y: r.y.saturating_add(i as i32 * BOOKMARK_PITCH),
+                    height: BOOKMARK_PITCH + 8,
+                    ..r
+                };
+                self.remember(&bookmark_key(side, n), row);
+            }
+            let data = json!({"notes":group});
+            if !available.is_empty() {
+                let index = available
+                    .iter()
+                    .position(|(_, top)| *top == r.y)
+                    .unwrap_or(0);
+                let (label, _) = available.swap_remove(index);
+                let f = self.frames.get_mut(&label).unwrap();
+                let resized = f.screen != screen || f.rect.y != r.y || f.rect.height != r.height;
+                f.sync(data);
+                if resized {
+                    f.bookmark(screen, f.expanded, Some(r.y))?;
+                }
+            } else {
+                self.serial += 1;
+                let label = format!("edge-{side}-{}", self.serial);
+                let mut f = Frame::new(app, &label, "bookmarks", side, data, screen, r)?;
+                f.bookmark(screen, false, Some(r.y))?;
+                show(&f.win, false);
+                self.frames.insert(label, f);
+            }
+        }
+        for (label, _) in available {
+            self.remove(&label)?;
         }
         Ok(())
     }
@@ -493,7 +598,7 @@ impl Studio {
                 d.suppressed = hit;
                 continue;
             }
-            if hit {
+            if hit || d.held {
                 d.left = None;
                 if !d.expanded {
                     open = Some(label.clone());
@@ -508,7 +613,7 @@ impl Studio {
         if let Some(label) = open {
             for (key, f) in &mut self.frames {
                 if let Some(d) = &mut f.dock {
-                    if f.drag.is_none() && d.expanded != (key == &label) {
+                    if !d.held && f.drag.is_none() && d.expanded != (key == &label) {
                         d.expanded = key == &label;
                         f.update_edge()?;
                     }
@@ -540,6 +645,9 @@ impl Studio {
                 f.set(screen, r)?;
             }
         }
+        for side in ["left", "right"] {
+            self.bookmarks(app, side)?;
+        }
         self.slots()
     }
 
@@ -548,9 +656,24 @@ impl Studio {
         let movement = &input["move"];
         if let Some(y) = coord(&movement["y"]) {
             let action = text(&movement["action"]);
+            let rows = f.payload["notes"].as_array().unwrap();
+            let Some(index) = rows
+                .iter()
+                .position(|n| n["id"] == movement["id"] || movement["id"].is_null())
+            else {
+                return Ok(());
+            };
+            let note = rows[index].clone();
+            let side = f.id.clone();
             if action == "start" {
+                let offset = coord(&movement["top"])
+                    .map(|top| top.saturating_sub(4))
+                    .unwrap_or(index as i32 * BOOKMARK_PITCH);
                 f.drag = Some(Drag {
-                    start: f.rect,
+                    start: Rect {
+                        y: f.rect.y.saturating_add(offset),
+                        ..f.rect
+                    },
                     x: 0,
                     y,
                     resize: false,
@@ -561,14 +684,31 @@ impl Studio {
                 } else {
                     drag.start.y.saturating_add(y.saturating_sub(drag.y))
                 };
-                f.bookmark(f.screen, f.expanded, Some(next))?;
-                if action == "cancel" || action == "end" {
+                if action == "change" {
+                    let split = rows.len() > 1;
+                    if split {
+                        f.sync(json!({"notes":[note]}));
+                    }
+                    f.bookmark(f.screen, f.expanded, Some(next))?;
+                    if split {
+                        self.bookmarks(app, &side)?;
+                    }
+                } else if action == "cancel" || action == "end" {
                     f.drag = None;
-                }
-                if action == "end" {
-                    let key = format!("@bookmarks:{}", f.id);
-                    let rect = f.rect;
-                    self.remember(&key, rect);
+                    if action == "end" {
+                        let area = f.screen.area;
+                        let taken: Vec<_> = bookmark_data(&self.state, &side)
+                            .iter()
+                            .filter(|n| n["id"] != note["id"])
+                            .filter_map(|n| {
+                                self.positions.get(&bookmark_key(&side, n)).map(|r| r.y)
+                            })
+                            .collect();
+                        let target = bookmark_y(area, next, &taken).unwrap_or(next);
+                        let r = bookmark_rect(&side, area, 1, false, Some(target));
+                        self.remember(&bookmark_key(&side, &note), r);
+                    }
+                    self.bookmarks(app, &side)?;
                 }
             }
             return Ok(());
@@ -792,20 +932,39 @@ impl Studio {
             "gesture" if main || note => self.gesture(app, label, input)?,
             "bookmark" if f.role == "bookmarks" => self.bookmark(app, label, input)?,
             "popover" if note || (main && self.layout["mode"] == "mini") => {
+                let frame = self.frames.get_mut(label).unwrap();
                 if let Some(n) = input.as_f64() {
-                    return self.frames.get_mut(label).unwrap().popover(n);
+                    return frame.popover(n);
                 }
+                if let (Some(width), Some(height)) =
+                    (input["sideWidth"].as_f64(), input["minHeight"].as_f64())
+                {
+                    if width > 0.0 && height >= 0.0 {
+                        return frame.menu_popover(width.ceil() as i32, height.ceil() as i32);
+                    }
+                }
+                return Ok(Value::Bool(false));
             }
             "window" => match text(&input) {
                 "close" => self.close(app, label)?,
                 "minimize" if main => f.win.minimize()?,
+                _ if note && input["holdDock"].is_boolean() => {
+                    if let Some(dock) = &mut self.frames.get_mut(label).unwrap().dock {
+                        dock.held = input["holdDock"] == true;
+                    }
+                }
                 _ if main && input["focusNote"].is_string() => {
                     if let Some(child) = self
                         .frames
-                        .values()
+                        .values_mut()
                         .find(|w| w.role == "note" && w.id == input["focusNote"])
                     {
                         show(&child.win, true);
+                        if let Some(id) = input["focusLine"].as_str() {
+                            // A newly restored WebView may still be loading.
+                            child.payload["focusLine"] = json!(id);
+                            crate::emit(&child.win, json!({"type":"focus-line","id":id}));
+                        }
                     }
                 }
                 _ => {}
@@ -852,6 +1011,61 @@ mod tests {
         assert_eq!(notes[0]["title"], "便签");
         assert_eq!(text(&notes[0]["text"]).chars().count(), 80);
         assert!(notes[0].get("image").is_none());
+    }
+    #[test]
+    fn bookmarks_split_and_rejoin_without_moving_their_neighbours() {
+        let area = Rect {
+            x: 0,
+            y: 0,
+            width: 920,
+            height: 640,
+        };
+        let a = json!({"id":"a"});
+        let b = json!({"id":"b"});
+        let c = json!({"id":"c"});
+        let notes = vec![a.clone(), b.clone(), c.clone()];
+        let mut positions = HashMap::from([("@bookmarks:right".into(), Rect { y: 30, ..area })]);
+        assert_eq!(
+            bookmark_groups("right", area, &positions, notes.clone()),
+            vec![(30, notes.clone())]
+        );
+        assert_eq!(
+            bookmark_groups("left", area, &positions, notes.clone()),
+            vec![(0, notes.clone())]
+        );
+        for (n, y) in [(&a, 30), (&b, 300), (&c, 110)] {
+            positions.insert(bookmark_key("right", n), Rect { y, ..area });
+        }
+        assert_eq!(
+            bookmark_groups("right", area, &positions, notes.clone()),
+            vec![
+                (30, vec![a.clone()]),
+                (110, vec![c.clone()]),
+                (300, vec![b.clone()])
+            ]
+        );
+        let d = json!({"id":"d"});
+        let mut with_new = notes;
+        with_new.insert(0, d.clone());
+        assert_eq!(
+            bookmark_groups("right", area, &positions, with_new),
+            vec![(30, vec![a, d, c]), (300, vec![b])]
+        );
+    }
+    #[test]
+    fn crowded_bookmarks_share_one_scrollable_window() {
+        let area = Rect {
+            x: 0,
+            y: 0,
+            width: 920,
+            height: 100,
+        };
+        let notes: Vec<_> = (0..42).map(|i| json!({"id":i.to_string()})).collect();
+        let positions = HashMap::from([(bookmark_key("left", &notes[1]), Rect { y: 0, ..area })]);
+        let groups = bookmark_groups("left", area, &positions, notes);
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].1.len(), 42);
+        assert_eq!(groups[0].1[0]["id"], "1");
     }
     #[test]
     fn old_main_snapshot_cannot_acknowledge_new_child_edits() {

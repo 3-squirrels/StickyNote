@@ -243,6 +243,10 @@ function countdown({ minutes }) {
   return minutes > 0 ? `还有 ${minutes} 分钟` : '时间到啦'
 }
 
+function reminderKind(item) {
+  return item.kind === 'event' ? '日程' : item.kind === 'line' ? '便签' : '待办'
+}
+
 export function CatReminder({ items, ...props }) {
   if (!items?.length) return null
   const batch = items.map(item => [item.id, item.date, item.time].join('/')).join('|')
@@ -277,14 +281,14 @@ function ReminderBatch({ items, onOpen, onClose, character = 'orange', animate =
         <div className="doodle-footer">
           <time>{reminderTime(first)}</time>
           <button type="button" className="doodle-open" onClick={() => onOpen(first)}>
-            {preview ? '返回设置' : first.kind === 'event' ? '查看日程' : '查看待办'} <ArrowRight size={15} weight="bold" />
+            {preview ? '返回设置' : '查看' + reminderKind(first)} <ArrowRight size={15} weight="bold" />
           </button>
         </div>
       </> : <div className="doodle-list">
         {items.map(item => <button key={item.id} type="button" title={item.title} onClick={() => onOpen(item)}>
           <span>
             <strong>{item.title}</strong>
-            <time>{item.kind === 'event' ? '日程' : '待办'} · {reminderTime(item)} · {countdown(item)}</time>
+            <time>{reminderKind(item)} · {reminderTime(item)} · {countdown(item)}</time>
           </span>
           <ArrowRight size={16} weight="bold" />
         </button>)}
