@@ -3,6 +3,8 @@ import { ArrowRight, BellRinging, X } from '@phosphor-icons/react'
 import { BeanAvatar, BeanKitten, BeanPaw, BeanSticker } from './BeanKitten'
 import { JellyAvatar, JellyKitten, JellyPaws, JellySticker } from './JellyKitten'
 import { GuoRain, GuoSticker } from './Guoxiaosu'
+import { SantaSticker, SantaScene, SantaFeet } from './Santa'
+import { ChristmasHat, Scarf, Apple, Present, ChristmasTree } from './Christmas'
 import { stickersById } from './stickers'
 import './doodles.css'
 
@@ -109,6 +111,12 @@ const drawings = {
     <path d="M54 21L49 30" stroke="#fff7c4" strokeWidth="4" />
   </>,
   cat: <CatHead cut />,
+  santa: <SantaSticker />,
+  'santa-hat': <ChristmasHat />,
+  'santa-scarf': <Scarf />,
+  apple: <Apple />,
+  gift: <Present />,
+  'christmas-tree': <ChristmasTree />,
   bean: <BeanSticker />,
   'bean-wave': <BeanSticker waving />,
   'jelly-nap': <JellySticker pose="nap" />,
@@ -184,6 +192,7 @@ const reminderArt = {
   bean: { Avatar: BeanAvatar, Scene: BeanKitten, Feet: BeanPaw },
   jelly: { Avatar: JellyAvatar, Scene: JellyKitten, Feet: JellyPaws },
   guo: { Avatar: () => <Sticker type="guo-wave"/>, Scene: GuoRain, greeting: '锅小酥来啦' },
+  santa: { Avatar: () => <Sticker type="santa"/>, Scene: SantaScene, Feet: SantaFeet, greeting: '圣诞老人来啦' },
 }
 
 export function ReminderAvatar({ character }) {

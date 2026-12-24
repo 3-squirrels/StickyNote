@@ -1,0 +1,44 @@
+.note-snow,.snow-fall{position:absolute;inset:0;pointer-events:none;border-radius:inherit}
+.note-snow{z-index:-1;user-select:none}
+.snow-fall{overflow:hidden;inset:3px 0 1px}
+.butter .snow-fall{clip-path:polygon(0 0,100% 0,100% 87%,99% 91%,90% 99%,85% 100%,0 100%)}
+.ticket .snow-fall{inset-block:7px}
+.snow-cap{display:block;position:absolute;left:-1px;top:-14px;width:calc(100% + 2px);height:24px;filter:drop-shadow(0 1px 1px #58483529);transform-origin:50% 60%}
+:is(.paw,.glass) .snow-cap{left:9px;width:calc(100% - 18px)}
+.ticket .snow-cap{top:-10px}
+.snow-particle{display:block;position:absolute;top:0;height:100%;color:white;pointer-events:none}
+.snow-particle>svg{display:block;filter:drop-shadow(0 .5px .65px #705e4c69)}
+.snow-particle>i{display:block;width:100%;aspect-ratio:1;border-radius:50%;background:#fff;box-shadow:0 0 3px 1px #fff9,0 1px 2px #77675b42}
+.snow-particle:nth-child(n+23){display:none}
+@container note (width > 420px) {
+  .snow-particle:nth-child(n+23){display:block}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .snow-cap{animation:snow-settle 5.5s ease-out both}
+  .snow-particle{animation:note-snowfall var(--time) linear var(--start) infinite}
+  .snow-particle>svg{animation:snow-turn var(--time) ease-in-out var(--start) infinite alternate}
+}
+@keyframes note-snowfall{
+  0%{transform:translate(0,-6%);opacity:0}
+  12%{opacity:.92}
+  26%{transform:translate(var(--drift),23%)}
+  54%{transform:translate(0,51%);opacity:.8}
+  76%{transform:translate(calc(-1 * var(--drift)),74%);opacity:.94}
+  100%{transform:translate(0,100%);opacity:0}
+}
+@keyframes snow-turn{from{transform:rotate(-32deg)}to{transform:rotate(68deg)}}
+@keyframes snow-settle{
+  from{opacity:.55;transform:scaleY(.2)}
+  25%{opacity:1;transform:scaleY(.56)}
+  to{opacity:1;transform:scaleY(1)}
+}
+@media(prefers-reduced-motion:reduce){
+  .snow-particle{top:var(--rest);opacity:.74}
+  .snow-particle:nth-child(even){display:none}
+}
+.note-window-actions .snow-toggle[aria-pressed=true]{color:#b42d38;background:#fffdf4;box-shadow:0 1px 3px #60402930}
+.note-window-actions .snow-toggle[aria-pressed=true]:hover{color:#952532;background:#fff}
+@container note (width < 312px) {
+  .sheet .note-window-actions{gap:0;left:5px}
+  .sheet .note-window-actions .ico{width:24px}
+}

@@ -67,7 +67,7 @@ test('贴纸分类保留旧编号，六种锅小酥表情与提醒选择分别�
   assert.deepEqual(groups.mood.map(s=>s.id).sort(),
     'angry cat cool cry flower heart kiss laugh like sad shy smile spark sprout star sun'.split(' '))
   assert.deepEqual(groups.guo.map(s=>s.frame),[0,1,2,3,4,5])
-  assert.equal(stickersById.size,27)
+  assert.equal(stickersById.size,33)
   const state=initial()
   const stickers=[sticker('flower'),sticker('bean'),sticker('jelly-sit'),...groups.guo.map(s=>sticker(s.id))]
   state.notes[0].stickers=stickers
@@ -77,6 +77,27 @@ test('贴纸分类保留旧编号，六种锅小酥表情与提醒选择分别�
     assert.equal(restored.settings.character,character)
     assert.deepEqual(restored.notes[0].stickers,stickers)
   }
+})
+
+test('每张便签独立保存飘雪开关，收起再取回仍保留圣诞贴纸和提醒角色',()=>{
+  const state=initial()
+  const group=stickerGroups.find(g=>g.id==='christmas')
+  const types=group.items.map(item=>item.id)
+  assert.deepEqual(types,['santa','santa-hat','santa-scarf','apple','gift','christmas-tree'])
+  const stickers=types.map(type=>sticker(type))
+  assert.equal(state.notes[0].snow,false)
+  const old=newNote('grid')
+  delete old.snow
+  const notes=changeNote([...state.notes,old],state.front,{snow:true,stickers,hidden:'right'})
+  const saved={...state,notes,settings:{...state.settings,character:'santa'}}
+  const loaded=prepareStudio(JSON.parse(JSON.stringify(saved)))
+  assert.equal(loaded.settings.character,'santa')
+  assert.equal(loaded.notes[0].snow,true)
+  assert.ok(!loaded.notes[1].snow)
+  const restored=changeNote(loaded.notes,state.front,{hidden:null,snow:false})
+  assert.equal(restored[0].snow,false)
+  assert.deepEqual(restored[0].stickers,stickers)
+  assert.equal(restored[1],loaded.notes[1])
 })
 
 test('重开后记住果冻，切换提醒角色不影响三款果冻贴纸',()=>{

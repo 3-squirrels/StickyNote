@@ -1,0 +1,133 @@
+// Run from desktop after npm run build. Uses a fresh browser profile and a local Vite preview.
+const assert = require('node:assert/strict')
+const { chromium } = require('playwright-core')
+
+const button = (scope, name) => scope.getByRole('button', { name, exact: true })
+
+async function toggleSnow(card, enabled) {
+  await card.hover()
+  const toggle = card.locator('button.snow-toggle')
+  assert.equal(await toggle.getAttribute('aria-pressed'), String(!enabled))
+  await toggle.click()
+  await card.locator(`button.snow-toggle[aria-pressed="${enabled}"]`).waitFor()
+  if (enabled) {
+    await card.locator('.snow-cap').waitFor()
+    await card.locator('.snow-fall').waitFor({ state: 'attached' })
+  } else {
+    await card.locator('.note-snow, .snow-fall, .snow-cap').first().waitFor({ state: 'detached' })
+  }
+}
+
+async function stickers(page, card) {
+  const { stickerGroups } = await import('../src/stickers.js')
+  const group = stickerGroups.find(g => g.id === 'christmas')
+  const types = group.items.map(item => item.id)
+  assert.deepEqual([...types].sort(), ['apple', 'christmas-tree', 'gift', 'santa', 'santa-hat', 'santa-scarf'])
+  for (const item of group.items) {
+    await card.hover()
+    await button(card, '贴纸').click()
+    await button(page.locator('.sticker-groups'), '圣诞节').click()
+    const grid = page.locator('.choose-sticker[data-group="christmas"]')
+    await button(grid, item.label).click()
+    const art = card.locator('.decal.editing').getByRole('img', { name: item.label, exact: true })
+    await art.waitFor()
+    assert.ok(await art.evaluate(svg => svg.getBBox().width > 0), '贴纸缺少图案 ' + item.label)
+    await button(card, '完成').click()
+  }
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('sticky-v1')).notes[0].stickers.length === 6)
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('sticky-v1')).notes[0])
+  assert.deepEqual(saved.stickers.map(s => s.type), types)
+}
+
+async function reminder(page, card) {
+  await card.hover()
+  await button(card, '设置').click()
+  const settings = page.locator('.preferences')
+  await button(settings, '提醒角色').click()
+  await button(settings, '圣诞老人').click()
+  for (const motion of [true, false]) {
+    if (!motion) await settings.getByRole('switch', { name: '提醒动效' }).click()
+    await button(settings, '预览提醒').click()
+    const preview = settings.locator('.doodle-reminder[data-character="santa"]')
+    await preview.locator('svg.santa-scene').waitFor()
+    assert.equal(await preview.evaluate(el => el.classList.contains('doodle-play')), motion)
+    const animation = await preview.locator('.santa-wave').first().evaluate(el => getComputedStyle(el).animationName)
+    assert.equal(animation !== 'none', motion)
+    await button(preview, '关闭提醒').click()
+  }
+  await button(settings, '保存设置').click()
+  await page.waitForFunction(() => {
+    const { settings } = JSON.parse(localStorage.getItem('sticky-v1'))
+    return settings.character === 'santa' && settings.animate === false
+  })
+}
+
+async function exercise(page) {
+  const cards = page.locator('.mini-window .sheet')
+  const small = cards.first()
+  const large = cards.nth(1)
+  await large.waitFor()
+  assert.equal(await page.locator('.note-snow').count(), 0)
+  await toggleSnow(small, true)
+  assert.equal(await large.locator('.note-snow').count(), 0)
+  // Snow must not intercept normal input or affect the other sheet.
+  await small.locator('.paper-body').click()
+  await page.keyboard.insertText('平安夜')
+  await page.waitForFunction(() => {
+    const [a, b] = JSON.parse(localStorage.getItem('sticky-v1')).notes
+    return a.snow && a.text === '平安夜' && !b.snow
+  })
+  await page.reload()
+  await small.locator('.snow-cap').waitFor()
+  await toggleSnow(large, true)
+  await toggleSnow(small, false)
+  await large.locator('.snow-cap').waitFor()
+  await stickers(page, small)
+  await reminder(page, large)
+  await page.reload()
+  await large.locator('.snow-cap').waitFor()
+  assert.equal(await small.locator('.note-snow').count(), 0)
+  assert.equal(await small.locator('.decal').count(), 6)
+  assert.equal(await small.locator('.paper-body').inputValue(), '平安夜')
+  await toggleSnow(large, false)
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('sticky-v1')).notes.every(n => !n.snow))
+  await large.hover()
+  await button(large, '设置').click()
+  const settings = page.locator('.preferences')
+  await button(settings, '提醒角色').click()
+  assert.equal(await button(settings, '圣诞老人').getAttribute('aria-pressed'), 'true')
+}
+
+async function run() {
+  const { preview } = await import('vite')
+  const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
+  let browser
+  try {
+    const channel = process.env.STICKY_BROWSER || (process.platform === 'win32' ? 'msedge' : 'chrome')
+    browser = await chromium.launch({ channel, headless: true })
+    const page = await browser.newPage({ viewport: { width: 1024, height: 720 }, reducedMotion: 'no-preference' })
+    page.setDefaultTimeout(8000)
+    const note = { title: '', text: '', stickers: [], checks: null }
+    await page.addInitScript(state => {
+      if (!localStorage.getItem('sticky-v1')) localStorage.setItem('sticky-v1', JSON.stringify(state))
+    }, {
+      version: 1, front: 'small', books: [], planner: { tasks: [], events: [] },
+      settings: { font: 'system', size: 26, opacity: 95, paper: 'butter', animate: true, character: 'orange' },
+      notes: [
+        { ...note, id: 'small', style: 'butter', browserRect: { left: 72, top: 80, width: 288, height: 252 } },
+        { ...note, id: 'large', style: 'grid', browserRect: { left: 440, top: 60, width: 420, height: 376 } }
+      ]
+    })
+    await page.goto('http://127.0.0.1:' + server.httpServer.address().port)
+    await exercise(page)
+    console.log('独立飘雪、清除积雪、圣诞贴纸、圣诞老人提醒和重新加载测试通过')
+  } finally {
+    await browser?.close()
+    await server.close()
+  }
+}
+
+run().catch(error => {
+  console.error(error)
+  process.exitCode = 1
+})

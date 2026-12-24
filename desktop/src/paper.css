@@ -135,10 +135,11 @@
 .paper-pop[data-popup="stickers"] .pop-title{padding-left:5px}
 .paper-pop[data-popup="stickers"] .ico{margin-left:auto;width:28px;height:28px}
 .sticker-name{font-size:11px;color:#954508;background:#fff0d1;border-radius:10px;padding:2px 7px}
-.sticker-groups{display:grid;grid-template-columns:1fr .8fr 1fr 1.23fr;background:#efeae6;border-radius:11px;padding:3px}
+.sticker-groups{display:grid;grid-template-columns:1fr 1fr .8fr 1fr 1.23fr;background:#efeae6;border-radius:11px;padding:3px}
 .sticker-groups button{border-radius:8px;font-size:12px;height:26px;color:#625950;white-space:nowrap}
 .sticker-groups button:hover{background:#ffffff80}
 .sticker-groups button[aria-pressed=true]{background:var(--accent);color:var(--ink);font-weight:600;box-shadow:0 1px 3px #70400017}
+.sticker-groups button[data-group="christmas"][aria-pressed=true]{background:#b9323c;color:#fffaf2}
 .choose-sticker{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .choose-sticker[data-group="bean"]{grid-template-columns:repeat(2,minmax(0,1fr))}
 .choose-sticker[data-group="mood"]{grid-template-columns:repeat(4,minmax(0,1fr))}

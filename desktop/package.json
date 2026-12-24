@@ -16,6 +16,7 @@
   "dist:mac": "tauri build --bundles dmg --target aarch64-apple-darwin",
   "test": "node --test tests/*.test.mjs tests/legacy/*.test.mjs",
   "test:native": "cargo build --locked --manifest-path src-tauri/Cargo.toml && node tests/tauri-smoke.mjs",
+  "test:christmas": "npm run build && node tests/christmas-smoke.cjs",
   "test:wrap": "npm run build && node tests/paper-wrap-smoke.cjs"
  },
  "type": "module",

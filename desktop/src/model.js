@@ -10,7 +10,7 @@ export const fonts = {
   zhimangxing:'志莽行书', chill:'寒蝉书体春风', system:'系统字体'
 }
 export const face = id => id === 'system' ? 'var(--ui)' : id + ', "KaiTi", var(--ui)'
-export const reminderCharacters = {orange:'橘子糖',bean:'小豆泥',jelly:'果冻',guo:'锅小酥'}
+export const reminderCharacters = {orange:'橘子糖',bean:'小豆泥',jelly:'果冻',guo:'锅小酥',santa:'圣诞老人'}
 export const defaults = {paper:'butter',font:'maoken',size:26,opacity:95,animate:true,character:'orange'}
 export function cleanPhrases(lines) {
   return Array.isArray(lines) ? lines.filter(line=>typeof line==='string' && line.trim()) : []
@@ -52,7 +52,7 @@ export function stickerTransform(sticker,mode,x,y,dx,dy,scale) {
 export function newNote(style,props={}) {
   return {
     id:uid(),style,font:null,
-    locked:false,top:true,hidden:null,deleted:false,desktop:false,archived:false,
+    locked:false,top:true,hidden:null,deleted:false,desktop:false,archived:false,snow:false,
     title:'',text:'',image:null,stickers:[],checks:null,...props
   }
 }

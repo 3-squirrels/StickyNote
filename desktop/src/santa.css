@@ -1,0 +1,65 @@
+.santa-scene, .santa-grip {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  margin-left: -110px;
+  width: 220px;
+  height: 138px;
+  pointer-events: none;
+  overflow: hidden;
+}
+.santa-grip {
+  top: 122px;
+  height: 38px;
+  filter: drop-shadow(0 2px 1px #602c1b26);
+}
+.doodle-reminder[data-character="santa"] .doodle-panel {
+  background: linear-gradient(150deg, #fffefa 20%, #fff3e8);
+  box-shadow: 0 5px 14px #662c1c22, inset 0 -1px 2px #f3cebf;
+}
+.doodle-reminder[data-character="santa"] .doodle-caption { color: #a22532; }
+.doodle-reminder[data-character="santa"] .doodle-open { background: #226049; }
+.doodle-reminder[data-character="santa"] .doodle-open:hover { background: #194735; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .doodle-play .santa-figure {
+    transform-origin: 100px 138px;
+    animation: santa-peek 1.25s ease-in-out;
+  }
+  .doodle-play .santa-wave {
+    transform-origin: 170px 106px;
+    animation: santa-wave .63s ease-in-out .45s 3;
+  }
+  .doodle-play .santa-eyes, .doodle-play .santa-glint {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .doodle-play .santa-eyes { animation: santa-blink 2.3s ease-in-out .55s 3; }
+  .doodle-play .santa-glint { animation: santa-glint 1.22s ease-in-out .4s 2 backwards; }
+  .doodle-play .santa-mitten { animation: santa-grip .5s ease-out .37s backwards; }
+}
+
+@keyframes santa-peek {
+  0% { transform: translateY(136px) rotate(-8deg); }
+  38% { transform: translateY(-8px) rotate(-4deg); }
+  59% { transform: translateY(6px) rotate(2deg); }
+  81% { transform: translateY(-2px) rotate(-1deg); }
+  100% { transform: none; }
+}
+@keyframes santa-wave {
+  26% { transform: rotate(21deg); }
+  75% { transform: rotate(-12deg); }
+}
+@keyframes santa-blink {
+  29%, 37% { transform: scaleY(1); }
+  33% { transform: scaleY(.09); }
+}
+@keyframes santa-glint {
+  0% { transform: scale(.35) rotate(-26deg); opacity: 0; }
+  50% { transform: scale(1.18) rotate(12deg); opacity: 1; }
+}
+@keyframes santa-grip {
+  0% { transform: translateY(15px); opacity: 0; }
+  55% { transform: translateY(-2px); opacity: 1; }
+  80% { transform: translateY(1px); }
+}

@@ -1,9 +1,10 @@
 import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {createPortal} from 'react-dom'
 import {BookOpenText, GearSix, SlidersHorizontal, ArrowCounterClockwise, ArrowsOutSimple, Check, DotsThree, ImageSquare, ListChecks,
-  LockKey, Minus, Monitor, Palette, Plus, PushPin, SidebarSimple, Smiley, Trash, X, TextT} from '@phosphor-icons/react'
+  LockKey, Minus, Monitor, Palette, Plus, PushPin, SidebarSimple, Smiley, Snowflake, Trash, X, TextT} from '@phosphor-icons/react'
 import {Sticker} from './Doodles'
 import {stickerGroups} from './stickers'
+import Snow from './Snow'
 import FontPicker from './FontPicker'
 import {clamp,face,papers,placeSticker,stickerAngle,stickerMin,stickerMax,
   stickerPosition,stickerSize,stickerTransform,toggleList} from './model'
@@ -239,7 +240,7 @@ function List({note,patch}) {
 function StickerPicker({group,choose,add}) {
   return <>
     <div className="sticker-groups" role="group" aria-label="贴纸分类">
-      {stickerGroups.map(g=><button key={g.id} type="button" aria-pressed={group===g}
+      {stickerGroups.map(g=><button key={g.id} type="button" data-group={g.id} aria-pressed={group===g}
         title={g.id==='mood'?'通用表情':g.label} onClick={()=>choose(g)}>{g.label}</button>)}
     </div>
     <div key={group.id} className="choose-sticker" data-group={group.id}>
@@ -355,6 +356,7 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
   return <article ref={sheet} style={style} className={['sheet',kind,'compact',n.image?'with-image':'',!locked?'unlocked':'',popup?'opened':''].join(' ')}
     onContextMenu={e=>{if(!e.target.closest('input,textarea'))menu('more')(e)}}>
     <div className="surface"/><div className="paper-layer"/>
+    {n.snow===true&&<Snow/>}
     <button className="lock" title={locked?'解除固定':'固定位置'} aria-label={locked?'解除固定':'固定位置'} onClick={toggleLock}>
       <Decoration kind={kind}/>{locked&&<LockKey className="locked-symbol" size={16} weight="fill"/>}
     </button>
@@ -386,6 +388,10 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
       <Icon name="完成" icon={Check} onClick={()=>select(null)}/>
     </div>}
     {mini&&<div className="note-window-actions" role="group" aria-label="便签窗口操作">
+      <button type="button" className="ico snow-toggle" aria-label="飘雪" aria-pressed={n.snow===true}
+        title={n.snow?'关闭飘雪并清除积雪':'开启飘雪和积雪'} onClick={()=>action({snow:n.snow!==true})}>
+        <Snowflake weight="bold" aria-hidden/>
+      </button>
       <Icon name={n.top?'取消桌面置顶':'在电脑桌面置顶'} icon={PushPin}
         weight="regular" active={!!n.top} aria-pressed={!!n.top} onClick={()=>action({top:!n.top})}/>
       <Icon name="收至右侧" icon={SidebarSimple} data-dock="right"

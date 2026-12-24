@@ -21,6 +21,7 @@ async function exercise() {
     throw Error('Timeout: ' + label)
   }
   const el = selector => wait(() => document.querySelector(selector), selector)
+  const click = async selector => (await el(selector)).click()
   const check = (value,label) => { if (!value) throw Error(label) }
   window.addEventListener('error', e => report('error',e.message))
   try {
@@ -41,10 +42,16 @@ async function exercise() {
       await el('.mode-panel .panel-bar')
       document.querySelector('.mini-back').click()
       await el('.mode-mini .mini-window')
+      await click('[aria-label="设置"]')
+      await click('.pref-character')
+      await click('.character-options [aria-label="圣诞老人"]')
+      await click('.pref-save')
+      await wait(async () => (await host.load()).settings.character === 'santa','save reminder character')
+      await el('.mini-window .snow-toggle[aria-pressed="false"]')
       await report('editor')
       document.querySelector('.mini-top [aria-label="新建便签"]').click()
       const child = await wait(async () => (await host.load()).notes.find(n => n.title==='restored'),'bookmark restore')
-      check(child.desktop && !child.hidden,'independent child')
+      check(child.desktop && !child.hidden && child.snow,'independent child with snow')
       const opened = new Promise(resolve => host.subscribe(event => {
         if (event.type === 'focus-item' && event.id === child.id) resolve()
       }))
@@ -56,6 +63,12 @@ async function exercise() {
       await el('.mini-window')
       const {note} = await host.load()
       const title = note.title === 'saved' ? 'restored' : 'saved'
+      if (title === 'saved') {
+        const snow = await el('.snow-toggle[aria-pressed="false"]')
+        snow.click()
+        await wait(async () => (await host.load()).note.snow,'child snow saved')
+      }
+      await el('.snow-cap')
       const source = crypto.randomUUID()
       await host.send({type:'patch-note',id:note.id,patch:{title},source,seq:1})
       await wait(async () => (await host.load()).acks?.[note.id]?.[source]===1,'child edit acknowledgement')
@@ -75,7 +88,7 @@ async function exercise() {
       await report('bookmark')
       button.click()
     } else if (role === 'reminder') {
-      await el('.doodle-reminder')
+      await el('.doodle-reminder[data-character="santa"] .santa-scene')
       await report('reminder')
       const {due} = await host.load()
       await host.send({type:'focus-item',kind:'event',id:due[0].id})
@@ -136,6 +149,9 @@ try {
   assert.equal(main.height,374)
   assert.ok(main.x !== other.x || main.y !== other.y)
   assert.equal(state.notes[1].title,'restored')
+  assert.equal(state.notes[0].snow,false)
+  assert.equal(state.notes[1].snow,true)
+  assert.equal(state.settings.character,'santa')
   console.log('Tauri desktop smoke passed')
 } finally {
   clearTimeout(timer)
