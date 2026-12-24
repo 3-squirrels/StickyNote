@@ -1,0 +1,48 @@
+.guo-stage {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(248px,100%);
+  height: 150px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.doodle-reminder[data-character="guo"] .doodle-panel {
+  background: linear-gradient(160deg,#fffdf7 16%,#fff2d6);
+  box-shadow: 0 5px 14px #74390f21, inset 0 -1px 2px #f1cd98;
+}
+.doodle-reminder[data-character="guo"] .doodle-caption { color: #883b12; }
+.doodle-reminder[data-character="guo"] .doodle-caption>svg { color: #e87e19; }
+.doodle-reminder[data-character="guo"] .doodle-open { background: #77330e; }
+.doodle-reminder[data-character="guo"] .doodle-open:hover { background: #984a1c; }
+
+/* Default to the finished dish for static and reduced-motion reminders. */
+@media (prefers-reduced-motion: no-preference) {
+  .doodle-play .guo-fall {
+    animation: guo-land 760ms var(--delay) both;
+  }
+  .doodle-play .guo-hero {
+    --drift: -12px;
+    --spin: -28deg;
+    --delay: 1280ms;
+  }
+  .doodle-play .guo-sparks {
+    animation: guo-spark 640ms 1710ms backwards;
+  }
+}
+@keyframes guo-land {
+  0% { transform: translate(var(--drift),-155px) rotate(var(--spin)); animation-timing-function: cubic-bezier(.42,0,.77,.54); }
+  58% { transform: translateY(0) rotate(0); animation-timing-function: ease-out; }
+  72% { transform: translateY(-10px) rotate(calc(var(--spin) * -.09)); animation-timing-function: ease-in; }
+  85% { transform: translateY(0); animation-timing-function: ease-out; }
+  92% { transform: translateY(-2px); animation-timing-function: ease-in; }
+  100% { transform: none; }
+}
+@keyframes guo-spark {
+  from { opacity: 0; transform: translateY(16px); }
+  45% { opacity: 1; transform: translateY(-5px); }
+  to { transform: none; }
+}

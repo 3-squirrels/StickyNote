@@ -286,7 +286,7 @@ export default function Settings({settings,apply,close,legacy}) {
         </button>
         <button className="try-cat" aria-label="预览提醒" onClick={()=>show('preview')}><Play weight="fill" size={10}/>预览</button>
         <span className="pref-motion">动效</span>
-        <button className="pref-switch" role="switch" aria-label="小猫提醒动效" title="小猫提醒动效" aria-checked={draft.animate}
+        <button className="pref-switch" role="switch" aria-label="提醒动效" title="提醒动效" aria-checked={draft.animate}
           onClick={()=>set({animate:!draft.animate})}><i/></button>
       </div>
     </div>

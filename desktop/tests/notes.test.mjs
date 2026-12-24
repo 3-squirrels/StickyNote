@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {stickerGroups, stickersById} from '../src/stickers.js'
 import {changeNote, cleanPhrases, initial, isVisible, legacyNotes, newNote, normalizeDesktop, papers, placeSticker, prepareStudio, sticker, stickerPosition, stickerTransform, toggleList} from '../src/model.js'
 
 test('首次启动只有一张可移动的空白便签',()=>{
@@ -57,6 +58,25 @@ test('提醒角色默认用橘子糖，兼容旧设置，保留已选的小豆�
   }
   const chosen={...settings,character:'bean',animate:false}
   assert.deepEqual(prepareStudio({...state,settings:chosen}).settings,chosen)
+})
+
+test('贴纸分类保留旧编号，六种锅小酥表情与提醒选择分别保存',()=>{
+  const groups=Object.fromEntries(stickerGroups.map(group=>[group.id,group.items]))
+  assert.deepEqual(groups.jelly.map(s=>s.id),['jelly-nap','jelly-sit','jelly-ruff'])
+  assert.deepEqual(groups.bean.map(s=>s.id),['bean','bean-wave'])
+  assert.deepEqual(groups.mood.map(s=>s.id).sort(),
+    'angry cat cool cry flower heart kiss laugh like sad shy smile spark sprout star sun'.split(' '))
+  assert.deepEqual(groups.guo.map(s=>s.frame),[0,1,2,3,4,5])
+  assert.equal(stickersById.size,27)
+  const state=initial()
+  const stickers=[sticker('flower'),sticker('bean'),sticker('jelly-sit'),...groups.guo.map(s=>sticker(s.id))]
+  state.notes[0].stickers=stickers
+  for(const character of ['guo','bean','orange','jelly']){
+    state.settings.character=character
+    const restored=prepareStudio(JSON.parse(JSON.stringify(state)))
+    assert.equal(restored.settings.character,character)
+    assert.deepEqual(restored.notes[0].stickers,stickers)
+  }
 })
 
 test('重开后记住果冻，切换提醒角色不影响三款果冻贴纸',()=>{

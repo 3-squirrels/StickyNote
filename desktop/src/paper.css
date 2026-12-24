@@ -131,10 +131,27 @@
 .paper-pop{position:fixed;z-index:3000;width:min(292px,calc(100% - 20px));padding:14px 16px;border-radius:19px;max-height:calc(100% - 20px);overflow:auto}
 .pop-title,.actions{display:flex;align-items:center;gap:8px;justify-content:space-between}
 .actions{justify-content:flex-end;margin-top:16px}
-.choose-sticker{display:flex;flex-wrap:wrap;padding-top:6px;row-gap:3px}
-.choose-sticker button{width:20%;height:min(51px,12.5vh);padding:2px}
-.choose-sticker button.character{width:calc(100% / 3);height:min(68px,16.5vh);padding:1px 4px 3px}
-.choose-sticker button:hover{transform:scale(1.16)}
+.paper-pop[data-popup="stickers"]{display:flex;flex-direction:column;padding:10px 12px 12px;gap:8px;overflow:hidden}
+.paper-pop[data-popup="stickers"] .pop-title{padding-left:5px}
+.paper-pop[data-popup="stickers"] .ico{margin-left:auto;width:28px;height:28px}
+.sticker-name{font-size:11px;color:#954508;background:#fff0d1;border-radius:10px;padding:2px 7px}
+.sticker-groups{display:grid;grid-template-columns:1fr .8fr 1fr 1.23fr;background:#efeae6;border-radius:11px;padding:3px}
+.sticker-groups button{border-radius:8px;font-size:12px;height:26px;color:#625950;white-space:nowrap}
+.sticker-groups button:hover{background:#ffffff80}
+.sticker-groups button[aria-pressed=true]{background:var(--accent);color:var(--ink);font-weight:600;box-shadow:0 1px 3px #70400017}
+.choose-sticker{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.choose-sticker[data-group="bean"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.choose-sticker[data-group="mood"]{grid-template-columns:repeat(4,minmax(0,1fr))}
+.choose-sticker button{display:grid;justify-items:center;align-content:center;gap:1px;padding:3px 0 4px;border-radius:12px;font-size:11px;line-height:15px;color:#66574c}
+.choose-sticker .doodle-sticker{width:min(100%,clamp(42px,calc(50dvh - 87px),72px));height:auto;aspect-ratio:1}
+.choose-sticker[data-group="mood"] button{padding:0}
+.choose-sticker[data-group="mood"] .doodle-sticker{width:clamp(30px,calc(25dvh - 34px),48px)}
+.choose-sticker button:hover{background:#fff3cf}
+.choose-sticker button:focus-visible{outline-offset:-2px}
+@media(prefers-reduced-motion:no-preference){
+  .choose-sticker .doodle-sticker{transition:transform .16s ease}
+  .choose-sticker button:hover .doodle-sticker{transform:translateY(-2px) rotate(-5deg) scale(1.05)}
+}
 .choose-paper{display:flex;flex-wrap:wrap;gap:14px 5px;padding-top:20px}
 .choose-paper>div{width:60px;text-align:center;font-size:14px}
 .choose-paper small{display:block;margin-top:9px}

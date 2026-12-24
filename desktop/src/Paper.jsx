@@ -2,7 +2,8 @@ import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from '
 import {createPortal} from 'react-dom'
 import {BookOpenText, GearSix, SlidersHorizontal, ArrowCounterClockwise, ArrowsOutSimple, Check, DotsThree, ImageSquare, ListChecks,
   LockKey, Minus, Monitor, Palette, Plus, PushPin, SidebarSimple, Smiley, Trash, X, TextT} from '@phosphor-icons/react'
-import {Sticker,stickers} from './Doodles'
+import {Sticker} from './Doodles'
+import {stickerGroups} from './stickers'
 import FontPicker from './FontPicker'
 import {clamp,face,papers,placeSticker,stickerAngle,stickerMin,stickerMax,
   stickerPosition,stickerSize,stickerTransform,toggleList} from './model'
@@ -233,6 +234,21 @@ function List({note,patch}) {
     </div>)}
   </div>
 }
+function StickerPicker({group,choose,add}) {
+  return <>
+    <div className="sticker-groups" role="group" aria-label="贴纸分类">
+      {stickerGroups.map(g=><button key={g.id} type="button" aria-pressed={group===g}
+        title={g.id==='mood'?'通用表情':g.label} onClick={()=>choose(g)}>{g.label}</button>)}
+    </div>
+    <div key={group.id} className="choose-sticker" data-group={group.id}>
+      {group.items.map(item=><button key={item.id} type="button" title={item.label} aria-label={item.label}
+        onClick={()=>add(item.id)}>
+        <Sticker type={item.id}/>
+        {group.id!=='mood'&&<span>{item.name}</span>}
+      </button>)}
+    </div>
+  </>
+}
 function Popup({anchor,close,children}) {
   const el=useRef()
   const [placement,place]=useState(null)
@@ -292,11 +308,12 @@ function Popup({anchor,close,children}) {
   const height=anchor.type==='font'?162:375
   const style=anchor.type==='font'?(placement||{left:10,top:0,visibility:'hidden'}):
     {left:clamp(anchor.x-146,10,Math.max(10,window.innerWidth-302)),top:clamp(anchor.y+10,10,Math.max(10,window.innerHeight-height))}
-  return createPortal(<div ref={el} className="paper-pop frost" style={style} onPointerDown={e=>e.stopPropagation()}>{children}</div>,document.body)
+  return createPortal(<div ref={el} className="paper-pop frost" data-popup={anchor.type} style={style} onPointerDown={e=>e.stopPropagation()}>{children}</div>,document.body)
 }
 export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
   const [popup,show]=useState(null)
   const [active,select]=useState(null)
+  const [group,choose]=useState(stickerGroups[0])
   const [paper,previewPaper]=useState(null)
   const sheet=useRef()
   const focusText=()=>sheet.current.querySelector('.paper-body,.paper-list textarea')?.focus()
@@ -390,18 +407,18 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
       <Icon name="更多操作" icon={mini?SlidersHorizontal:DotsThree} onClick={menu('more')}/>
     </div>}
     {popup&&<Popup anchor={popup} close={close}>
-      <div className="pop-title"><strong>{{style:'便签样式',stickers:'贴纸',more:'便签操作',font:'字体和字号'}[popup.type]}</strong><Icon icon={X} name="关闭" onClick={close}/></div>
+      <div className="pop-title"><strong>{{style:'便签样式',stickers:'贴纸',more:'便签操作',font:'字体和字号'}[popup.type]}</strong>
+        {popup.type==='stickers'&&group.id==='guo'&&<span className="sticker-name">锅小酥</span>}
+        <Icon icon={X} name="关闭" onClick={close}/></div>
       {popup.type==='style'&&<>
         <div className="choose-paper">{Object.entries(papers).map(([k,v])=><div key={k}>
           <Swatch kind={k} selected={kind===k} onClick={()=>previewPaper(k)}/><small>{v}</small></div>)}</div>
         <div className="actions"><button className="soft" onClick={close}>取消</button><button className="primary" onClick={()=>action({style:kind})}>应用</button></div>
       </>}
-      {popup.type==='stickers'&&<div className="choose-sticker">
-        {stickers.map(s=><button key={s.id} title={s.label} className={s.character?'character':undefined} onClick={()=>{
-          const a=placeSticker(s.id,n.stickers)
-          action({stickers:[...n.stickers,a]});select(a.id)
-        }}><Sticker type={s.id}/></button>)}
-      </div>}
+      {popup.type==='stickers'&&<StickerPicker group={group} choose={choose} add={type=>{
+        const a=placeSticker(type,n.stickers)
+        action({stickers:[...n.stickers,a]});select(a.id)
+      }}/>}
       {popup.type==='font'&&<div className="note-typography">
         <div>
           <FontPicker value={n.font||''} defaultFont={settings.font} change={font=>patch({font})}/>

@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react'
 import { ArrowRight, BellRinging, X } from '@phosphor-icons/react'
 import { BeanAvatar, BeanKitten, BeanPaw, BeanSticker } from './BeanKitten'
 import { JellyAvatar, JellyKitten, JellyPaws, JellySticker } from './JellyKitten'
+import { GuoRain, GuoSticker } from './Guoxiaosu'
+import { stickersById } from './stickers'
 import './doodles.css'
 
 const ink = '#372923'
@@ -169,27 +171,19 @@ const drawings = {
   </>,
 }
 
-export const stickers = [
-  ['jelly-nap', '果冻 · 趴趴睡', true], ['jelly-sit', '果冻 · 靠墙坐', true], ['jelly-ruff', '果冻 · 花边围脖', true],
-  ['bean', '小豆泥 · 爱心大头', true], ['bean-wave', '小豆泥 · 歪头举爪', true], ['cat', '小橘猫', true],
-  ['smile', '笑眯眯'], ['cool', '耍酷'], ['heart', '爱心'], ['star', '小星星'],
-  ['flower', '雏菊'], ['sun', '晴天'], ['spark', '闪闪发亮'],
-  ['laugh', '笑出泪'], ['kiss', '飞吻'], ['cry', '大哭'], ['angry', '生气'],
-  ['shy', '害羞'], ['sad', '委屈'], ['like', '点赞'], ['sprout', '新芽'],
-].map(([id, label, character = false]) => ({ id, label, character }))
-
 export function Sticker({ type }) {
-  const chosen = stickers.find(sticker => sticker.id === type) || { id: 'smile', label: '笑眯眯' }
+  const chosen = stickersById.get(type) || stickersById.get('smile')
   return <svg className="doodle-sticker" role="img" aria-label={chosen.label} width="100%" height="100%" viewBox="0 0 112 112"
     fill={ink} stroke={ink} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round">
-    {drawings[chosen.id]}
+    {chosen.frame != null ? <GuoSticker frame={chosen.frame}/> : drawings[chosen.id]}
   </svg>
 }
 
 const reminderArt = {
-  orange: { Avatar: () => <Sticker type="cat"/>, Cat: Kitten, Feet: Paws },
-  bean: { Avatar: BeanAvatar, Cat: BeanKitten, Feet: BeanPaw },
-  jelly: { Avatar: JellyAvatar, Cat: JellyKitten, Feet: JellyPaws },
+  orange: { Avatar: () => <Sticker type="cat"/>, Scene: Kitten, Feet: Paws },
+  bean: { Avatar: BeanAvatar, Scene: BeanKitten, Feet: BeanPaw },
+  jelly: { Avatar: JellyAvatar, Scene: JellyKitten, Feet: JellyPaws },
+  guo: { Avatar: () => <Sticker type="guo-wave"/>, Scene: GuoRain, greeting: '锅小酥来啦' },
 }
 
 export function ReminderAvatar({ character }) {
@@ -260,14 +254,14 @@ function ReminderBatch({ items, onOpen, onClose, character = 'orange', animate =
 
   const single = items.length === 1
   const first = items[0]
-  const { Cat, Feet } = reminderArt[character] || reminderArt.orange
+  const { Scene, Feet, greeting = '喵' } = reminderArt[character] || reminderArt.orange
   return <aside className={`doodle-reminder${animate ? ' doodle-play' : ''}`} data-character={character} aria-live="polite">
-    <Cat/>
+    <Scene/>
     <div className="doodle-panel" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)} onBlur={event => setFocused(event.currentTarget.contains(event.relatedTarget))}>
       <div className="doodle-caption">
         <BellRinging size={18} weight="fill" />
-        {single ? `喵，${countdown(first)}！` : `喵，${items.length} 条提醒`}
+        {greeting}，{single ? `${countdown(first)}！` : `${items.length} 条提醒`}
         <button type="button" className="doodle-close" aria-label="关闭提醒" onClick={() => onClose()}><X size={17} weight="bold" /></button>
       </div>
       {single ? <>
@@ -288,6 +282,6 @@ function ReminderBatch({ items, onOpen, onClose, character = 'orange', animate =
         </button>)}
       </div>}
     </div>
-    <Feet/>
+    {Feet && <Feet/>}
   </aside>
 }
