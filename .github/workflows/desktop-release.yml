@@ -86,6 +86,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run dist:mac
+        # Only the ad-hoc identity "-" is used. Never expose signing secrets to PRs.
+        env:
+          CSC_FOR_PULL_REQUEST: 'true'
       - name: Verify and launch the Apple silicon DMG
         shell: bash
         run: |
