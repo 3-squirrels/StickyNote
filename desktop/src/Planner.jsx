@@ -183,7 +183,9 @@ function ItemEditor({ value, kind, initial, onCancel, onSave }) {
                 onClick={() => { setVoice(!voice); titleInput.current.focus() }} />
             </div>
             {voice && <p className="sp-helper" role="status">
-              将光标放在要插入的位置，长按 <kbd>Ctrl</kbd> + <kbd>Win</kbd> 说话。以微信输入法设置的快捷键为准。
+              {window.stickyHost?.platform === 'darwin'
+                ? '将光标放在要插入的位置，使用微信输入法中设置的语音快捷键说话。'
+                : <>将光标放在要插入的位置，长按 <kbd>Ctrl</kbd> + <kbd>Win</kbd> 说话。以微信输入法设置的快捷键为准。</>}
             </p>}
             {source && (
               <div className="sp-follow">

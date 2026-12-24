@@ -1,6 +1,6 @@
 # StickyNote
 
-Windows 桌面便签。窗口浮在桌面上，可以贴边收起，文字、勾选和图片都保存在本机。
+适用于 Windows x64 和 Apple 芯片 Mac 的桌面便签。窗口浮在桌面上，可以贴边收起，文字、勾选和图片都保存在本机。
 
 ## 试用新版 StickyNote Studio
 
@@ -10,7 +10,7 @@ Windows 桌面便签。窗口浮在桌面上，可以贴边收起，文字、勾
 - 新建便签默认置顶。便签左下角可直接切换置顶、收至右侧或开启顶部自动隐藏，收至左侧在右键菜单中。
 - 拖到屏幕右侧或左侧即可收起。收起的便签排成一列小书签，悬停预览，单击取回，拖动书签可上下移动整列并记住位置。
 - 拖到屏幕顶部或点击顶部收起按钮后，便签自动隐藏。鼠标移到对应位置的屏幕上沿时展开，移开后再次隐藏。顶部隐藏不显示小标签，展开后可拖回桌面或点击按钮取消自动隐藏。
-- 桌面便签全部收起后，双击托盘图标可查看「全部便签」，按 `Ctrl+Alt+N` 可新建便签。浏览器预览中，双击空桌面可新建，按 `Ctrl+F` 可找回便签。
+- 桌面便签全部收起后，Windows 双击托盘图标可查看「全部便签」，按 `Ctrl+Alt+N` 新建。Mac 点击菜单栏图标查看「全部便签」，按 `⌥⌘N` 新建。浏览器预览中，双击空桌面可新建，按 `Ctrl+F` 可找回便签。
 - 点击便签底部的「字体和字号」可以预览字样，单独调整这张便签的字体和字号，也可以恢复跟随全局设置。插入图片后拖图片右下角可等比缩放。
 - 点便签底部的笑脸打开「贴纸」，可以选小橘猫、小豆泥的「爱心大头」「歪头举爪」，以及果冻的「趴趴睡」「靠墙坐」「花边围脖」。贴纸可以自由搭配提醒角色。
 - 点选贴纸后，拖贴纸本身移动，拖右下角的双箭头缩放，拖右上角的弯箭头旋转。点空白处或「完成」收起把手。
@@ -22,7 +22,7 @@ Windows 桌面便签。窗口浮在桌面上，可以贴边收起，文字、勾
 - 选择「… → 收起这张」可暂时移出桌面，稍后从「已收起」取回。原来只放在便签墙上的内容也会转到这里。
 - 每日计划与笔记共用一个小窗。点「笔记」可新建、编辑和预览 Markdown，也可以打开本地文件。点左上角「便签」回到桌面。
 
-在 Windows x64 上使用 Node.js 22.12+ 安装和启动。
+在 Windows x64 或 Apple 芯片 Mac 上使用 Node.js 22.12+ 安装和启动。
 
 ```powershell
 cd desktop
@@ -30,13 +30,21 @@ npm ci
 npm run preview
 ```
 
-开发预览从源码启动，支持热更新，数据单独保存在 `%LOCALAPPDATA%\StickyNote Studio Preview`。关闭小窗即可退出预览。要使用常规配置，运行 `npm start`。
+开发预览从源码启动，支持热更新，数据单独保存在 Windows 的 `%LOCALAPPDATA%\StickyNote Studio Preview` 或 Mac 的 `~/StickyNote Studio Preview`。要使用常规配置，运行 `npm start`。
 
 运行 `npm test` 检查数据、提醒和更新规则，`node tests/native-smoke.cjs` 测试独立窗口。运行 `npm run package` 可生成便携版 `desktop/release/StickyNote-win32-x64/StickyNote.exe`。复制到其他电脑时需保留整个输出文件夹。
 
-新版数据位于 `%APPDATA%\StickyNote Studio`。旧版按页导入标题与正文副本，原有数据保持原样，图片和富文本格式暂不迁移。两个版本共用新建快捷键 `Ctrl+Alt+N`，同时运行时可能冲突。关闭主窗口后提醒在托盘运行，完全退出后暂停。语音入口聚焦日程标题，需使用微信输入法的语音快捷键。
+Windows 版数据位于 `%APPDATA%\StickyNote Studio`。旧版按页导入标题与正文副本，原有数据保持原样，图片和富文本格式暂不迁移。两个版本共用新建快捷键 `Ctrl+Alt+N`，同时运行时可能冲突。关闭主窗口后提醒在托盘运行，完全退出后暂停。语音入口聚焦日程标题，需使用微信输入法的语音快捷键。
 
 内置手写字体的来源见[需求文档](docs/每日计划需求.md)，版权声明和许可随附在 `desktop/public/fonts/`。为兼容旧版已编辑便签，保留了来自 Unsplash 的[海边列车](https://unsplash.com/photos/a-green-train-traveling-down-tracks-next-to-the-ocean-rYF-prmrzws)图片。
+
+## Apple 芯片 Mac 安装与更新
+
+从 [GitHub Releases](https://github.com/3-squirrels/StickyNote/releases/latest) 下载 `StickyNote-版本号-mac-arm64.dmg`，打开后将 StickyNote Studio 拖入「应用程序」。当前仅提供 arm64 版。应用使用本地临时签名，未使用 Apple Developer ID 签名或公证，首次打开可能受系统限制。参阅 [Apple 关于安全打开应用的说明](https://support.apple.com/zh-cn/102445)。
+
+在应用内按 `⌘N` 新建便签、`⌘F` 搜索、`⌘,` 打开设置。顶部自动收纳的触发位置在菜单栏下方。点程序坞图标可重新打开主窗口，按 `⌘Q` 完全退出。
+
+启动约 10 秒后自动检查 GitHub 最新正式版，之后每 12 小时检查一次。也可以在菜单栏选择「检查更新」。点「前往下载」用浏览器下载新版 DMG，退出应用后拖入「应用程序」替换旧版。数据单独保存在 `~/Library/Application Support/StickyNote Studio`。
 
 ## Windows 安装版与更新
 
@@ -48,11 +56,11 @@ npm run preview
 - 下载中选择「稍后安装」可继续编辑。同一次运行中，再次点「检查更新」即可查看进度或重启更新。正常退出不会自动安装。
 - 有未提交的日程或设置时，先保存或取消编辑。保存失败会暂停安装。网络不可用时仍可离线使用。
 
-### 维护者发布流程
+## 维护者发布流程
 
 1. 首版使用 `desktop/package.json` 的版本号。后续在 `desktop` 目录运行 `npm version patch --no-git-tag-version`，将版本和锁文件随改动一起合入 `main`。请保留原有的应用 ID、产品名和数据目录。
-2. 在 GitHub Actions 选择 **Draft Windows release**，从 `main` 手动运行。工作流运行测试、构建 Windows x64 安装版并验证清单，只创建 `v版本号` 草稿。普通推送不触发发布。若只需本地构建，在 `desktop` 运行 `npm run dist:win`，输出到 `desktop/release/`，不会上传文件。
-3. 核对草稿里的安装包、同名 `.exe.blockmap` 和 `latest.yml`，试装并填写更新说明。确认后发布为最新正式版。请勿单独重命名附件，或将不含更新清单的旧版设为 Latest。
+2. 在 GitHub Actions 选择 **Build desktop apps and draft release**，从 `main` 手动运行。工作流验证 Windows x64 安装版及更新清单，在 Apple 芯片 Mac 上挂载 DMG 并启动应用，两端通过后创建 `v版本号` 草稿。普通推送和拉取请求不发布。若只需本地构建，在 `desktop` 运行 `npm run dist:win` 或在 Apple 芯片 Mac 上运行 `npm run dist:mac`，输出到 `desktop/release/`。
+3. 核对草稿里的 `.dmg`、`.exe`、同名 `.exe.blockmap` 和 `latest.yml`，试装并填写更新说明。确认后发布为最新正式版。请勿单独重命名附件，或将不含更新清单的旧版设为 Latest。
 4. 分发前用上一版安装程序实测升级，确认重启后版本、便签、日程、笔记、设置和窗口位置。首次联调可在单独的公开测试仓库中配置相同的发布流程，用两个递增版本验证。
 
 当前工作流未配置 Windows 代码签名证书。清单中的 SHA-512 用于校验下载文件，无法证明发布者身份。公开分发前建议配置代码签名，并限制仓库的发布权限。
