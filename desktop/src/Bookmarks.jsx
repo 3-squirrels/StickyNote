@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react'
-import {Decoration} from './Paper'
+import {Decoration,host} from './Paper'
 import {clamp,face,fonts,papers,preview} from './model'
 import {bookmarkPositions,moveBookmark} from './bookmarkPositions'
 import './bookmarks.css'
@@ -86,7 +86,8 @@ export default function Bookmarks({notes,side,onOpen,onExpand,onMove,position,on
         style={positions?{top:moving?offset.top:positions[note.id],zIndex:moving?1:undefined}:undefined}
         data-paper={kind} data-peek={active===note.id?'':undefined}
         aria-label={'打开便签 · '+label}
-        title="单击取回，上下拖动调整位置"
+        aria-description="单击取回，上下拖动调整位置"
+        title={host?.platform==='win32'?undefined:'单击取回，上下拖动调整位置'}
         onPointerDown={e=>start(e,note.id)}
         onPointerEnter={()=>enter(note.id)}
         onFocus={e=>{if(e.target.matches(':focus-visible'))enter(note.id)}}

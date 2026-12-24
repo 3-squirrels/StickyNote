@@ -146,6 +146,47 @@ impl Frame {
         }))
     }
 
+    pub fn show_bookmarks(&self) -> tauri::Result<()> {
+        debug_assert_eq!(self.role, "bookmarks");
+        show(&self.win, false);
+        // Tao hides the non-client area but retains WS_CAPTION on Windows.
+        // When SetWindowRgn is cleared on hover, Windows can repaint that
+        // caption behind the paper. Apply this after show rewrites the flags.
+        #[cfg(windows)]
+        {
+            use windows_sys::Win32::UI::WindowsAndMessaging::{
+                GetWindowLongW, SetWindowLongW, SetWindowPos, GWL_EXSTYLE, GWL_STYLE,
+                SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+                WS_EX_WINDOWEDGE, WS_OVERLAPPEDWINDOW, WS_POPUP,
+            };
+            let hwnd = self.win.hwnd()?.0 as isize;
+            self.win.run_on_main_thread(move || {
+                let hwnd = hwnd as windows_sys::Win32::Foundation::HWND;
+                // SAFETY: this is the bookmark's own HWND, on its UI thread.
+                unsafe {
+                    let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+                    let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+                    SetWindowLongW(
+                        hwnd,
+                        GWL_STYLE,
+                        ((style & !WS_OVERLAPPEDWINDOW) | WS_POPUP) as i32,
+                    );
+                    SetWindowLongW(hwnd, GWL_EXSTYLE, (ex & !WS_EX_WINDOWEDGE) as i32);
+                    SetWindowPos(
+                        hwnd,
+                        std::ptr::null_mut(),
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER,
+                    );
+                }
+            })?;
+        }
+        Ok(())
+    }
+
     pub fn bookmark(
         &mut self,
         screen: Screen,

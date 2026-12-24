@@ -157,6 +157,7 @@ async function exercise() {
     } else if (role === 'bookmarks') {
       check(host.id === 'right','right bookmark')
       const button = await el('.bookmarks-root .bookmark-tab')
+      if (host.platform==='win32') check(!button.title,'no Windows tooltip over the preview')
       const {notes} = await host.load()
       if (notes[0].id==='upper' || notes[0].id==='lower') {
         if (notes.length===1) return

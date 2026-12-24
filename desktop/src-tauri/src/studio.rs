@@ -518,7 +518,7 @@ impl Studio {
                 let label = format!("edge-{side}-{}", self.serial);
                 let mut f = Frame::new(app, &label, "bookmarks", side, data, screen, r)?;
                 f.bookmark(screen, false, Some(r.y))?;
-                show(&f.win, false);
+                f.show_bookmarks()?;
                 self.frames.insert(label, f);
             }
         }
