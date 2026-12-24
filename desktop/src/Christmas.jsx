@@ -3,13 +3,6 @@ import React from 'react'
 const red='#ed4544', darkRed='#b72a38', cream='#fffaf0', gold='#ffc44b'
 const fir='#26815c', pine='#16533f', ink='#5b3029'
 
-// Paint the white cut line behind all the overlapping pieces in one pass.
-function Cut({paths}) {
-  return <g stroke="white" strokeWidth="10" fill="white">
-    {paths.map((d,i)=><path d={d} key={i}/>)}
-  </g>
-}
-
 function Star({x,y,size=1}) {
   return <path transform={`translate(${x} ${y}) scale(${size})`} fill={gold} stroke="#80441d" strokeWidth="2.1"
     d="M-3-10Q0-17 3-10L5-5L11-4Q17-3 12 2L8 5L9 11Q10 16 4 13L0 10L-5 13Q-10 16-9 10L-8 5L-12 1Q-17-4-10-4L-5-5Z"/>
@@ -20,7 +13,6 @@ export function ChristmasHat() {
   const trim='M11 75Q6 65 17 62Q19 55 29 56Q33 49 41 50Q48 42 56 46Q62 40 70 45Q79 42 81 52Q90 58 84 66Q86 75 76 76Q72 83 64 81Q60 88 49 86Q43 93 34 91C26 102 9 96 12 85Q5 81 11 75Z'
   const pom='M85 46C91 38 98 43 99 48Q109 52 103 60Q104 69 94 69Q88 76 81 68Q72 66 76 56Q75 48 85 46Z'
   return <g stroke={ink} strokeWidth="2.5">
-    <Cut paths={[hat,trim,pom]}/>
     <path d={hat} fill={red}/>
     <path fill={darkRed} stroke="none" d="M23 60Q53 49 63 29Q76 41 81 40L92 46L84 55L65 40L72 60L20 69Z"/>
     <path fill="none" d="M69 46L62 35M88 42Q83 32 77 32"/>
@@ -34,12 +26,11 @@ export function ChristmasHat() {
 }
 
 export function Scarf() {
-  // The die-cut follows the front of the scarf, leaving the neck completely open.
+  // Draw only the front of the scarf so a character can show through the neck.
   const band='M10 23C26 48 82 48 99 21Q104 16 104 26L103 40C99 65 25 75 9 43Q5 34 7 24Q8 20 10 23Z'
   const left='M53 54Q49 67 29 78L42 93Q65 84 71 56Z'
   const tail='M57 55Q55 83 79 100L96 86Q78 72 79 50Z'
   return <g stroke={ink} strokeWidth="2.3">
-    <Cut paths={[band,left,tail]}/>
     <path d={left} fill={darkRed}/>
     <path d="M35 76L41 72L52 85L46 89Z" fill={cream} stroke="none"/>
     <path fill={red} d={tail}/>
@@ -59,7 +50,6 @@ export function Apple() {
   const leaf='M55 30Q60 6 88 12Q85 33 55 30Z'
   const stem='M53 39Q50 22 39 15L46 9Q60 20 59 39Z'
   return <g stroke={ink} strokeWidth="2.6">
-    <Cut paths={[body,leaf,stem]}/>
     <path d={body} fill={red}/>
     <path fill={darkRed} stroke="none" d="M20 81Q34 96 52 89C76 96 100 59 89 39C113 59 88 108 64 98Q55 94 47 98Q30 102 20 81Z"/>
     <path fill="#f5886a" stroke="none" d="M26 44Q36 33 48 40Q34 48 25 63Q21 52 26 44Z"/>
@@ -81,7 +71,6 @@ export function Present() {
   const lid='M15 38L94 34Q100 33 101 40L101 52Q101 57 96 57L16 62Q10 62 10 56L10 44Q10 38 15 38Z'
   const bow='M54 34C25 51 13 22 28 15Q42 9 54 31Q62 9 76 11C93 16 84 46 54 34Z'
   return <g stroke={ink} strokeWidth="2.6">
-    <Cut paths={[box,lid,bow]}/>
     <path d={box} fill={fir}/>
     <path d="M21 60L93 54L94 64L21 69Z" fill={pine} stroke="none"/>
     <path fill={red} d="M46 56L65 55L66 98L47 99Z"/>
@@ -103,7 +92,6 @@ export function Present() {
 export function ChristmasTree() {
   const firTree='M56 16Q65 34 81 44Q84 49 75 51Q82 61 93 67Q96 72 85 74Q90 82 100 88Q105 97 64 96L64 103H48V96Q7 97 12 88Q23 80 27 74Q16 73 19 67Q30 60 37 51Q27 50 31 44Q46 34 56 16Z'
   return <g stroke={ink} strokeWidth="2.6">
-    <Cut paths={[firTree,'M56 9L61 15L68 18L65 25L65 31L56 29L48 32L47 24L42 18L51 15Z']}/>
     <path fill={pine} d={firTree}/>
     <path fill="#bb7644" d="M48 95H64V103H48Z"/>
     <path fill={fir} d="M27 73Q16 73 19 67Q34 58 46 37H66Q81 60 93 67Q95 72 85 74Q58 82 27 73Z"/>

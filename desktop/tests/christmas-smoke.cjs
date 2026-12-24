@@ -111,6 +111,11 @@ async function stickers(page, card) {
     const art = card.locator('.decal.editing').getByRole('img', { name: item.label, exact: true })
     await art.waitFor()
     assert.ok(await art.evaluate(svg => svg.getBBox().width > 0), '贴纸缺少图案 ' + item.label)
+    const whiteBorder = await art.evaluate(svg => [...svg.querySelectorAll('path')].some(path => {
+      const { stroke, strokeWidth } = getComputedStyle(path)
+      return stroke === 'rgb(255, 255, 255)' && parseFloat(strokeWidth) >= 8
+    }))
+    assert.equal(whiteBorder, false, item.label + ' 不应有白色外边')
     if (item.id === 'santa-scarf') await layerScarf(page, card, art)
     await button(card, '完成').click()
   }

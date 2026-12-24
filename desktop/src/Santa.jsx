@@ -12,11 +12,8 @@ const brim = 'M14 43Q11 34 21 32Q24 26 32 27Q38 23 46 25Q54 22 61 26Q71 24 76 31
 const pom = 'M88 34C89 28 99 28 100 34C108 35 107 46 102 47C101 54 91 55 88 50C80 50 79 37 88 34Z'
 
 // The same portrait is used at sticker, character picker and reminder sizes.
-function Portrait({cut = false}) {
+export function SantaSticker() {
   return <g stroke={cocoa} strokeWidth="2.25" strokeLinejoin="round" strokeLinecap="round" fill={snow}>
-    {cut && <g fill="white" stroke="white" strokeWidth="10">
-      <path d={beard}/><path d={cap}/><path d={brim}/><path d={pom}/>
-    </g>}
     <path d={beard}/>
     <path fill={shadow} stroke="none" d="M10 66Q14 73 21 72Q16 83 29 83Q28 91 40 91C46 102 61 95 60 90Q72 91 74 82Q86 83 85 70Q90 67 91 63Q92 71 86 73Q90 88 75 89Q71 99 59 97C54 104 43 104 37 96Q24 98 22 86Q9 85 14 72Z"/>
     <path d="M20 41C17 58 21 74 50 74C78 74 84 60 79 41Z" fill="#ffce9f" stroke="#b97557" strokeWidth="1.5"/>
@@ -51,12 +48,6 @@ function Portrait({cut = false}) {
   </g>
 }
 
-export function SantaSticker() {
-  return <svg width="112" height="112" viewBox="0 0 112 112" aria-hidden="true">
-    <Portrait cut/>
-  </svg>
-}
-
 function Glint({ x, y, size }) {
   return <g transform={`translate(${x} ${y}) scale(${size / 20})`}>
     <path className="santa-glint" d="M0-10Q2-2 9 0Q2 2 0 10Q-2 2-9 0Q-2-2 0-10Z"
@@ -76,7 +67,7 @@ export function SantaScene() {
         <path d="M172 74Q173 68 178 67" stroke="#ff9688" strokeWidth="4" fill="none"/>
         <path d="M154 102C152 95 159 91 165 94L184 101C192 104 187 117 180 114L158 107Z" fill={snow}/>
       </g>
-      <g transform="translate(44 13) scale(1.13)"><Portrait/></g>
+      <g transform="translate(44 13) scale(1.13)"><SantaSticker/></g>
     </g>
     <Glint x={28} y={77} size={23}/>
     <Glint x={44} y={53} size={12}/>

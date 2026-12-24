@@ -14,8 +14,7 @@ const red = '#ff6959'
 const ivory = '#fff9eb'
 const orange = '#ffae4b'
 
-// All drawings share the same 112-unit canvas. A generous white cut edge keeps
-// each silhouette clear even over grid paper or a second, overlapping sticker.
+// All drawings share a 112-unit canvas. Only use Cutout for white-bordered designs.
 function Cutout({ d, color, line = color, width = 1.5 }) {
   return <>
     <path d={d} stroke="#fff" strokeWidth="10" fill="white" />
