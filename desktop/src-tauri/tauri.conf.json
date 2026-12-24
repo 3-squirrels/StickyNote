@@ -23,7 +23,7 @@
   },
   "bundle": {
     "active": true,
-    "icon": ["../build/icon.png", "../public/app.ico"],
+    "icon": ["icons/icon.icns", "../build/icon.png", "../public/app.ico"],
     "windows": { "nsis": { "installMode": "currentUser", "languages": ["SimpChinese", "English"] } },
     "macOS": { "minimumSystemVersion": "11.0" }
   },
