@@ -2,9 +2,25 @@
 
 适用于 Windows x64 和 Apple 芯片 Mac 的桌面便签。窗口浮在桌面上，可以贴边收起，文字、勾选和图片都保存在本机。
 
-## 试用新版 StickyNote Studio
+## StickyNote Studio
 
-`desktop/` 首次打开只有一张空白便签。升级时会清掉旧版标记为未编辑的示例便签，保留已编辑的内容、笔记和计划。每张新便签默认解锁，点右上角的加号可新建独立便签。
+`desktop/` 使用 Tauri 2 和 Rust 提供桌面窗口、托盘、文件读写与更新功能，界面沿用 React 和 Vite。此分支的 Tauri 版尚未发布。要预览改动，请从源码运行。
+
+### 从源码启动
+
+准备 Node.js 22.12+ 和稳定版 Rust。Windows x64 需要 MSVC 工具链、Microsoft C++ 生成工具中的「使用 C++ 的桌面开发」和 WebView2。Apple 芯片 Mac 需要原生 arm64 工具链和 Xcode 命令行工具。安装步骤见 [Tauri 开发环境指南](https://v2.tauri.app/start/prerequisites/)。
+
+```sh
+cd desktop
+npm ci
+npm start
+```
+
+`npm start` 运行 `tauri dev`，自动启动 Vite 并打开桌面窗口。开发数据写入 Tauri 数据目录下的 `dev/`，不会自动导入旧版便签。只看浏览器界面可运行 `npm run dev`，数据单独保存在浏览器中，托盘和全局快捷键需在桌面版中体验。
+
+### 便签、日程与笔记
+
+首次使用时只有一张空白便签。升级时会清掉旧版标记为未编辑的示例便签，保留已编辑的内容、笔记和计划。每张新便签默认解锁，点右上角的加号可新建独立便签。
 
 - 拖动纸面空白处或底部六个点移动便签，拖右下角箭头调整大小。点击纸边装饰可固定或解除固定。
 - 新建便签默认置顶。便签左下角可直接切换置顶、收至右侧或开启顶部自动隐藏，收至左侧在右键菜单中。
@@ -22,50 +38,71 @@
 - 选择「… → 收起这张」可暂时移出桌面，稍后从「已收起」取回。原来只放在便签墙上的内容也会转到这里。
 - 每日计划与笔记共用一个小窗。点「笔记」可新建、编辑和预览 Markdown，也可以打开本地文件。点左上角「便签」回到桌面。
 
-在 Windows x64 或 Apple 芯片 Mac 上使用 Node.js 22.12+ 安装和启动。
-
-```powershell
-cd desktop
-npm ci
-npm run preview
-```
-
-开发预览从源码启动，支持热更新，数据单独保存在 Windows 的 `%LOCALAPPDATA%\StickyNote Studio Preview` 或 Mac 的 `~/StickyNote Studio Preview`。要使用常规配置，运行 `npm start`。
-
-运行 `npm test` 检查数据、提醒和更新规则，`node tests/native-smoke.cjs` 测试独立窗口。运行 `npm run package` 可生成便携版 `desktop/release/StickyNote-win32-x64/StickyNote.exe`。复制到其他电脑时需保留整个输出文件夹。
-
-Windows 版数据位于 `%APPDATA%\StickyNote Studio`。旧版按页导入标题与正文副本，原有数据保持原样，图片和富文本格式暂不迁移。两个版本共用新建快捷键 `Ctrl+Alt+N`，同时运行时可能冲突。关闭主窗口后提醒在托盘运行，完全退出后暂停。语音入口聚焦日程标题，需使用微信输入法的语音快捷键。
+关闭主窗口后提醒继续在托盘或菜单栏运行，完全退出后暂停。语音入口会聚焦日程标题，需配合微信输入法的语音快捷键。
 
 内置手写字体的来源见[需求文档](docs/每日计划需求.md)，版权声明和许可随附在 `desktop/public/fonts/`。为兼容旧版已编辑便签，保留了来自 Unsplash 的[海边列车](https://unsplash.com/photos/a-green-train-traveling-down-tracks-next-to-the-ocean-rYF-prmrzws)图片。
 
-## Apple 芯片 Mac 安装与更新
+### 从旧版迁移数据
 
-从 [GitHub Releases](https://github.com/3-squirrels/StickyNote/releases/latest) 下载 `StickyNote-版本号-mac-arm64.dmg`，打开后将 StickyNote Studio 拖入「应用程序」。当前仅提供 arm64 版。应用使用本地临时签名，未使用 Apple Developer ID 签名或公证，首次打开可能受系统限制。参阅 [Apple 关于安全打开应用的说明](https://support.apple.com/zh-cn/102445)。
+**首次切换到 Tauri 版时，请先完全退出 Electron 版，备份旧数据目录，再手动安装新版。** 旧版的 Windows 更新程序使用 `latest.yml`，无法通过 Tauri 的 `latest.json` 完成首次切换。两个版本的全局快捷键也可能冲突。
 
-在应用内按 `⌘N` 新建便签、`⌘F` 搜索、`⌘,` 打开设置。顶部自动收纳的触发位置在菜单栏下方。点程序坞图标可重新打开主窗口，按 `⌘Q` 完全退出。
+| 系统 | Electron 版数据目录 | Tauri 版数据目录 |
+| --- | --- | --- |
+| Windows | `%APPDATA%\StickyNote Studio` | `%APPDATA%\com.threesquirrels.stickynote.studio` |
+| macOS | `~/Library/Application Support/StickyNote Studio` | `~/Library/Application Support/com.threesquirrels.stickynote.studio` |
 
-启动约 10 秒后自动检查 GitHub 最新正式版，之后每 12 小时检查一次。也可以在菜单栏选择「检查更新」。点「前往下载」用浏览器下载新版 DMG，退出应用后拖入「应用程序」替换旧版。数据单独保存在 `~/Library/Application Support/StickyNote Studio`。
+- 正常运行非调试构建时，若目标文件及其备份均不存在，应用会从旧目录复制有效数据。旧目录保持原样。两个版本后续的编辑互不同步，切回旧版看不到新版中新增的内容。
+- 两版沿用同一套 JSON 格式。`studio.json` 保存便签、图片、贴纸、日程、待办、笔记和设置，`windows.json` 保存窗口位置与大小。主文件损坏时会尝试读取同名 `.bak` 备份。换机时请在完全退出后备份这两份文件和已有的 `.bak` 文件。
+- 从 Python 原版迁移时，在「便签设置 → … → 导入旧版便签」中导入 `data.json`。按页复制标题和正文，原数据保持不变，图片和富文本格式暂不迁移。
 
-## Windows 安装版与更新
+### 测试与本地构建
 
-首次发布后，从 [GitHub Releases](https://github.com/3-squirrels/StickyNote/releases/latest) 下载 `StickyNote-Setup-版本号.exe`，退出正在运行的旧版再安装。便携版用户需要手动安装一次，已有 Studio 数据仍从 `%APPDATA%\StickyNote Studio` 读取。开发预览和便携版不检查更新。
+先在 `desktop/` 运行 `npm ci`。以下命令均从该目录开始执行。
 
-安装版在启动约 10 秒后检查一次，运行期间每 12 小时检查一次。也可从「便签设置 → … → 检查更新」或托盘菜单手动检查。检查使用公开仓库，无需登录 GitHub，便签内容留在本机。
+```sh
+npm run build
+npm test
+npm run test:native
+cd src-tauri
+cargo test --locked
+cd ..
+```
 
-- 选择「稍后再说」会关闭提醒。选择「立即更新」才会下载，校验并保存成功后自动安装和重启。
-- 下载中选择「稍后安装」可继续编辑。同一次运行中，再次点「检查更新」即可查看进度或重启更新。正常退出不会自动安装。
-- 有未提交的日程或设置时，先保存或取消编辑。保存失败会暂停安装。网络不可用时仍可离线使用。
+`npm run build` 只构建 Vite 前端，输出到 `desktop/dist/`。`npm test` 运行 JavaScript 测试，含 `tests/legacy` 下的旧版行为对照用例。`cargo test --locked` 使用锁定的 Rust 依赖测试 Tauri 桌面逻辑。
 
-## 维护者发布流程
+`npm run test:native` 在临时目录中运行 Tauri 调试版，检查字体、窗口缩放、子窗口编辑、侧边书签收放、提醒和退出保存。运行前请关闭占用本机 5188 端口的开发预览。测试使用默认的 Rust 目标目录，也支持通过 `CARGO_TARGET_DIR` 指定目录。
 
-1. 首版使用 `desktop/package.json` 的版本号。后续在 `desktop` 目录运行 `npm version patch --no-git-tag-version`，将版本和锁文件随改动一起合入 `main`。请保留原有的应用 ID、产品名和数据目录。
-2. 在 GitHub Actions 选择 **Build desktop apps and draft release**，从 `main` 手动运行。工作流验证 Windows x64 安装版及更新清单，在 Apple 芯片 Mac 上挂载 DMG 并启动应用，两端通过后创建 `v版本号` 草稿。普通推送和拉取请求不发布。若只需本地构建，在 `desktop` 运行 `npm run dist:win` 或在 Apple 芯片 Mac 上运行 `npm run dist:mac`，输出到 `desktop/release/`。
-3. 核对草稿里的 `.dmg`、`.exe`、同名 `.exe.blockmap` 和 `latest.yml`，试装并填写更新说明。确认后发布为最新正式版。请勿单独重命名附件，或将不含更新清单的旧版设为 Latest。
-4. 分发前用上一版安装程序实测升级，确认重启后版本、便签、日程、笔记、设置和窗口位置。首次联调可在单独的公开测试仓库中配置相同的发布流程，用两个递增版本验证。
+用 `node tests/bundle-smoke.cjs "<应用绝对路径>"` 检查内置前端能否独立启动、迁移和保存便签。Windows 传入程序本身的 `.exe` 文件，Apple 芯片 Mac 传入 `.app` 目录。测试只处理临时数据。
 
-当前工作流未配置 Windows 代码签名证书。清单中的 SHA-512 用于校验下载文件，无法证明发布者身份。公开分发前建议配置代码签名，并限制仓库的发布权限。
+`npm run test:wrap` 会在独立的浏览器会话中拖动便签，检查标题、清单和正文在不同宽度下的换行及滚动。Windows 默认使用本机 Edge，其他系统使用 Chrome，可将环境变量 `STICKY_BROWSER` 设为 `chrome` 或 `msedge` 切换。
 
-## 原版能做什么
+| 命令 | 本地用途 | 默认输出目录，相对 `desktop/` |
+| --- | --- | --- |
+| `npm run package` | 运行 `tauri build --no-bundle`，编译应用但不生成安装包 | `src-tauri/target/release/` |
+| `npm run dist:win` | 在 Windows x64 上手动构建 NSIS 安装程序 | `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/` |
+| `npm run dist:mac` | 在 Apple 芯片 Mac 上手动构建 DMG | `src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/` |
+
+这些命令只在本地构建，不会创建 GitHub Release。**运行本地非调试构建也会使用正式数据目录。** 要隔离试用，在启动应用前将 `STICKY_USER_DATA` 设置为独立空目录的绝对路径。该模式跳过自动迁移和检查更新。`STICKY_TEST=1` 未指定数据目录时使用临时目录。
+
+### 安装与更新
+
+待 Tauri 版发布后，可在 [GitHub Releases](https://github.com/3-squirrels/StickyNote/releases) 核对版本和附件。启用更新的构建会在启动约 10 秒后自动检查，之后每 12 小时检查一次。也可以从「便签设置 → … → 检查更新」或托盘、菜单栏手动检查。离线时仍可正常使用便签。
+
+- **Windows x64** 初次安装使用 `StickyNote-Setup-版本号.exe`。后续更新要求应用内置对应的更新公钥，默认本地 Windows 构建未启用更新。点「立即更新」后下载安装包，验证签名并保存数据后再安装。下载中选「稍后安装」可继续编辑，同一次运行中可从「检查更新」查看进度。正常退出不会自动安装。
+- **Apple 芯片 Mac** 打开 `StickyNote-版本号-mac-arm64.dmg`，将 StickyNote Studio 拖入「应用程序」。收到更新提醒后点「前往下载」，退出应用再用新版替换。当前构建流程使用临时签名，尚未配置 Apple Developer ID 签名或公证。首次打开可能受系统限制，参阅 [Apple 关于安全打开应用的说明](https://support.apple.com/zh-cn/102445)。
+
+Mac 应用内按 `⌘N` 新建便签、`⌘F` 搜索、`⌘,` 打开设置。顶部自动收纳的触发位置在菜单栏下方。点程序坞图标可重新打开主窗口，按 `⌘Q` 完全退出。
+
+### 维护者发布流程
+
+向 `main` 提交拉取请求时，如果改动了 `desktop/` 或[桌面构建工作流](.github/workflows/desktop-release.yml)，CI 会在 Windows x64 和 macOS arm64 上运行测试、编译应用。普通推送和拉取请求均不会创建 Release。
+
+1. 发布前在 `desktop/` 下同步 `package.json`、`package-lock.json`、`src-tauri/Cargo.toml` 和 `src-tauri/Cargo.lock` 中的应用版本，选择未使用的正式版本号。保持应用标识 `com.threesquirrels.stickynote.studio` 不变。
+2. 按 [Tauri 更新签名指南](https://v2.tauri.app/plugin/updater/) 保管签名密钥。在 GitHub Actions 中配置仓库变量 `TAURI_UPDATER_PUBLIC_KEY` 和密钥 `TAURI_SIGNING_PRIVATE_KEY`，有密码时配置 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。切勿提交私钥。更新签名与 Windows 代码签名用途不同，当前工作流尚未配置 Windows 代码签名证书。
+3. 仅在准备发布时，从 `main` 手动运行 **Build Tauri desktop apps and draft release**。两端构建成功后会创建 `v版本号` 草稿，已有同名版本或标签时停止。
+4. 核对草稿中的 `.exe`、`.exe.sig`、`latest.json` 和 `.dmg`，保留附件名。用备份副本验证旧版首次迁移，检查重启后的便签、日程、笔记、设置及窗口位置。后续版本还需验证上一版 Tauri 应用能检查并安装更新。确认后再手动发布为最新正式版。
+
+## Python 原版（仅 Windows）
 
 - 新建、拖动、缩放便签，也可以置顶或锁定位置。
 - 把便签拖到屏幕边缘后收起。贴在顶部时，鼠标移到露出的纸边即可展开。
@@ -78,7 +115,7 @@ Windows 版数据位于 `%APPDATA%\StickyNote Studio`。旧版按页导入标题
 - 系统托盘可以展开靠边便签、打开记录、新建或退出。快捷键 `Ctrl+Alt+N` 新建一张便签。
 - 设置里可以调整字体、默认颜色、透明度和开机自启。
 
-## 运行
+### 运行
 
 需要 Windows 和 Python 3.12。
 
@@ -88,17 +125,17 @@ venv\Scripts\python.exe -m pip install -r requirements.txt
 venv\Scripts\python.exe sticky_notes.py
 ```
 
-## 合并到 main
+### 合并到 main
 
 `main` 是主分支。功能改动放在自己的分支上，通过拉取请求合进 `main`。合进去之前，GitHub Actions 会运行 `tests` 里的自动化测试，测试不通过就不能合并。
 
-## 打包
+### 打包
 
 双击 `build.bat`，或在项目目录执行它。打包完成后，程序在 `dist\StickyNotes.exe`。
 
-## 数据放在哪里
+### 数据放在哪里
 
-便签内容不在这个仓库里。程序写到：
+Python 原版将数据保存在本机的以下位置。
 
 ```text
 %APPDATA%\StickyNotes\data.json

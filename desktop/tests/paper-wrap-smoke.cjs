@@ -1,45 +1,50 @@
-// From desktop: npm run build && node tests/paper-wrap-smoke.cjs
+// From desktop: npm run test:wrap. Set STICKY_BROWSER to chrome or msedge.
 const assert = require('node:assert/strict')
-const { spawnSync } = require('node:child_process')
-const fs = require('node:fs')
-const os = require('node:os')
-const path = require('node:path')
-const { setTimeout: wait } = require('node:timers/promises')
+const { chromium } = require('playwright-core')
 
 const title = '每日计划与工作备忘'.repeat(3)
 const lines = ['整理今天的任务再核对明天的计划'.repeat(3), 'ABCDEF1234567890'.repeat(7)]
 
-function run() {
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'sticky-wrap-'))
+async function run() {
+  const { preview } = await import('vite')
+  const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
+  let browser
   try {
+    const channel = process.env.STICKY_BROWSER || (process.platform === 'win32' ? 'msedge' : 'chrome')
+    browser = await chromium.launch({ channel, headless: true })
+    const page = await browser.newPage({ viewport: { width: 1024, height: 720 } })
     const note = { id: 'wrap', style: 'butter', title, text: lines.join('\n'), checks: [false, true], stickers: [] }
-    fs.writeFileSync(path.join(profile, 'studio.json'), JSON.stringify({
+    await page.addInitScript(state => localStorage.setItem('sticky-v1', JSON.stringify(state)), {
       version: 1, front: note.id, notes: [note], books: [], planner: { tasks: [], events: [] },
       settings: { font: 'system', size: 26, opacity: 95, paper: 'butter' }
-    }))
-    const env = { ...process.env, STICKY_USER_DATA: profile, STICKY_TEST: '1' }
-    delete env.ELECTRON_RUN_AS_NODE
-    delete env.VITE_DEV_SERVER_URL
-    const child = spawnSync(require('electron'), [__filename], { env, timeout: 30000, windowsHide: true, encoding: 'utf8' })
-    if (child.error) throw child.error
-    assert.equal(child.status, 0, child.stderr)
+    })
+    await page.goto('http://127.0.0.1:' + server.httpServer.address().port)
+    await exercise(page)
     console.log('便签缩放、标题、清单和正文自动换行及滚动测试通过')
   } finally {
-    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 })
+    await browser?.close()
+    await server.close()
   }
 }
 
-// Run in the actual renderer. Use the same resize IPC as the corner handle.
-async function measure(width) {
-  await stickyHost.gesture({ action: 'resize', x: innerWidth, y: innerHeight })
-  await stickyHost.gesture({ action: 'end', x: width, y: 252 })
+async function resize(page, width) {
+  const box = await page.locator('.mini-window').boundingBox()
+  const handle = await page.locator('.mini-resize').boundingBox()
+  const x = handle.x + handle.width / 2
+  const y = handle.y + handle.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + width - box.width, y + 252 - box.height, { steps: 4 })
+  await page.mouse.up()
+  await page.waitForFunction(w => {
+    const note = document.querySelector('.mini-window')
+    return note.offsetWidth === w && note.offsetHeight === 252
+  }, width, { timeout: 2500 })
+}
+
+async function measure() {
   await document.fonts.ready
-  // The native window can acknowledge the gesture before the renderer resizes.
-  const deadline = performance.now() + 2500
-  while (Math.abs(innerWidth - width) > 1 || Math.abs(innerHeight - 252) > 1) {
-    if (performance.now() > deadline) throw Error(`等待窗口缩放至 ${width}×252 超时，当前 ${innerWidth}×${innerHeight}`)
-    await new Promise(requestAnimationFrame)
-  }
+  await new Promise(requestAnimationFrame)
   const area = document.querySelector('.writing')
   const fields = [...area.querySelectorAll('textarea')]
   const last = fields.at(-1)
@@ -80,41 +85,31 @@ async function splitItem() {
   }
 }
 
-async function exercise(win) {
-  const js = code => win.webContents.executeJavaScript(code)
-  for (let i = 0; i < 100 && !await js('!!document.querySelector(".paper-list")'); i++) await wait(50)
+async function exercise(page) {
+  await page.locator('.paper-list').waitFor()
+  const toggle = () => page.locator('[aria-label="清单模式"]').evaluate(el => el.click())
   for (const expected of [[title, ...lines], [title, lines[0] + '\n☑ ' + lines[1]]]) {
     const sizes = []
     for (const width of [288, 560, 288]) {
-      const state = await js(`(${measure})(${width})`)
+      await resize(page, width)
+      const state = await page.evaluate(measure)
       assert.deepEqual(state.values, expected)
       assert.ok(!state.clipped && !state.overlap && state.end, '文字重叠或无法滚动到末尾')
       sizes.push(state.heights)
     }
     assert.ok(sizes[0].every((height, i) => height > sizes[1][i]), '放宽窗口后文字未重新换行')
     assert.deepEqual(sizes[0], sizes[2], '缩回原宽度后行高不一致')
-    if (expected.length === 3) await js('document.querySelector("[aria-label=清单模式]").click()')
+    await toggle()
   }
-  await js('document.querySelector("[aria-label=清单模式]").click()')
-  assert.deepEqual(await js(`(${splitItem})()`), {
+  await page.locator('.paper-list').waitFor()
+  assert.deepEqual(await page.evaluate(splitItem), {
     text: [lines[0].slice(0,6), lines[0].slice(6), lines[1]],
     checks: ['false', 'false', 'true'],
     caret: [1, 0]
   })
 }
 
-if (!process.versions.electron) run()
-else {
-  assert.equal(process.env.STICKY_TEST, '1')
-  const { app, BrowserWindow } = require('electron')
-  require('../electron/main.cjs')
-  app.whenReady().then(async () => {
-    const [win] = BrowserWindow.getAllWindows()
-    win.webContents.setBackgroundThrottling(false)
-    await exercise(win)
-    app.quit()
-  }).catch(error => {
-    console.error(error)
-    app.exit(1)
-  })
-}
+run().catch(error => {
+  console.error(error)
+  process.exitCode = 1
+})

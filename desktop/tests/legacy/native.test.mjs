@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import support from '../electron/support.cjs'
-import { edgeHeight, topEdges } from '../electron/topEdges.mjs'
+import support from './support.cjs'
+import { edgeHeight, topEdges } from '../../src/topEdges.mjs'
 
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sticky-native-'))

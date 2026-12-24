@@ -1,4 +1,4 @@
-// Only the installed Windows build has a GitHub feed and the updater dependency.
+// Reference behavior of the pre-Tauri Windows client, exercised with a mock.
 // The renderer can request actions but cannot supply a URL, a version or a file.
 function createUpdates({ updater, current, notify, prepareInstall }) {
   let state = { current, phase: updater ? 'idle' : 'unsupported', visible: false }

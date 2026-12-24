@@ -1,4 +1,4 @@
-// Both the browser preview and the native windows use paper-relative offsets.
+// Browser equivalent of src-tauri/src/geometry.rs, using paper-relative offsets.
 export const edgeHeight = 10
 
 export function topEdges(rects) {

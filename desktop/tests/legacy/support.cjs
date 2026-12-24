@@ -1,6 +1,6 @@
 const fs = require('node:fs')
 const path = require('node:path')
-const { edgeHeight } = require('./topEdges.mjs')
+const { edgeHeight } = require('../../src/topEdges.mjs')
 
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const textItem = item => record(item) && typeof item.id === 'string' && item.id.length > 0 &&

@@ -3,7 +3,7 @@ import {ArrowLeft, BookOpenText, CalendarDots, DotsSix, DotsThree, ArrowsOutSimp
   Archive, MagnifyingGlass, Plus, Trash, X} from '@phosphor-icons/react'
 import {Paper,Icon,host} from './Paper'
 import {clamp} from './model'
-import {edgeHeight,topEdges} from '../electron/topEdges.mjs'
+import {edgeHeight,topEdges} from './topEdges.mjs'
 import './mini.css'
 
 function Today({show}) {
@@ -48,7 +48,7 @@ function fitCard(rect) {
   return {width,height,left:clamp(rect.left,0,innerWidth-width),top:clamp(rect.top,0,innerHeight-height)}
 }
 
-// In the browser all notes share a viewport. In Electron each has a native window.
+// In the browser all notes share a viewport. In Tauri each has a native window.
 export function BrowserDesk({notes,level,bring,...props}) {
   const slots=useRef(null)
   const [,refresh]=useState(0)

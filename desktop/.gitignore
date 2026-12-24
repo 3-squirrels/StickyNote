@@ -3,3 +3,5 @@ release/
 dist/
 .vite/
 test-results/
+src-tauri/target/
+src-tauri/gen/

@@ -1,4 +1,4 @@
-name: Build desktop apps and draft release
+name: Build Tauri desktop apps and draft release
 
 on:
   workflow_dispatch:
@@ -15,13 +15,21 @@ concurrency: desktop-release-${{ github.ref }}
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            host: x86_64-pc-windows-msvc
+            artifact: windows-update
+          - runner: macos-15
+            host: aarch64-apple-darwin
+            artifact: macos-arm64
+    runs-on: ${{ matrix.runner }}
     defaults:
       run:
+        shell: bash
         working-directory: desktop
-    outputs:
-      version: ${{ steps.verify.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -29,71 +37,78 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+      - name: Use native stable Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc -vV | tr -d '\r' | grep -Fx 'host: ${{ matrix.host }}'
       - run: npm ci
       - run: npm test
-      - run: npm run dist:win
-      - name: Verify installer and updater metadata
-        id: verify
-        shell: bash
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Compile without installers or signing credentials
+        if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/main'
+        run: npm run tauri -- build --no-bundle -- --locked
+
+      - name: Build the Windows NSIS installer and sign the update
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && runner.os == 'Windows'
+        env:
+          TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           node --input-type=commonjs <<'NODE'
           const assert = require('node:assert/strict')
           const fs = require('node:fs')
-          const { createHash } = require('node:crypto')
+          const pubkey = process.env.TAURI_UPDATER_PUBLIC_KEY?.trim()
+          assert.ok(pubkey, 'Missing TAURI_UPDATER_PUBLIC_KEY')
+          assert.ok(process.env.TAURI_SIGNING_PRIVATE_KEY?.trim(), 'Missing TAURI_SIGNING_PRIVATE_KEY')
+          fs.writeFileSync('updater.release.json', JSON.stringify({
+            bundle: { createUpdaterArtifacts: true },
+            plugins: { updater: { pubkey } }
+          }))
+          NODE
+          npm run tauri -- build --bundles nsis --config updater.release.json -- --locked
+
+      - name: Prepare signed Windows update and latest.json
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && runner.os == 'Windows'
+        run: |
+          node --input-type=commonjs <<'NODE'
+          const assert = require('node:assert/strict')
+          const fs = require('node:fs')
           const { version } = require('./package.json')
           assert.match(version, /^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/)
-          const name = `StickyNote-Setup-${version}.exe`
-          const installer = fs.readFileSync(`release/${name}`)
-          assert.ok(installer.length && fs.statSync(`release/${name}.blockmap`).size)
-          const sha512 = createHash('sha512').update(installer).digest('base64')
-          const yaml = require('js-yaml')
-          const feed = yaml.load(fs.readFileSync('release/win-unpacked/resources/app-update.yml', 'utf8'))
-          assert.equal(feed.provider, 'github')
-          assert.equal(`${feed.owner}/${feed.repo}`.toLowerCase(), process.env.GITHUB_REPOSITORY.toLowerCase())
-          assert.ok(!feed.private && !feed.token)
-          const manifest = yaml.load(fs.readFileSync('release/latest.yml', 'utf8'))
-          assert.equal(manifest.version, version)
-          assert.equal(manifest.files.length, 1)
-          assert.equal(manifest.files[0].url, name)
-          assert.equal(manifest.files[0].size, installer.length)
-          assert.equal(manifest.files[0].sha512, sha512)
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`)
+          const dir = 'src-tauri/target/release/bundle/nsis/'
+          const installers = fs.readdirSync(dir).filter(file => file.endsWith('.exe'))
+          assert.equal(installers.length, 1)
+          const installer = dir + installers[0]
+          assert.ok(fs.statSync(installer).size)
+          const signature = fs.readFileSync(installer + '.sig', 'utf8').trim()
+          assert.ok(signature)
+          const name = 'StickyNote-Setup-' + version + '.exe'
+          const repo = 'https://github.com/' + process.env.GITHUB_REPOSITORY
+          const { endpoints } = require('./src-tauri/tauri.conf.json').plugins.updater
+          assert.deepEqual(endpoints, [repo + '/releases/latest/download/latest.json'])
+          const url = repo + '/releases/download/v' + version + '/' + name
+          fs.mkdirSync('release', { recursive: true })
+          fs.copyFileSync(installer, 'release/' + name)
+          fs.copyFileSync(installer + '.sig', 'release/' + name + '.sig')
+          fs.writeFileSync('release/latest.json', JSON.stringify({
+            version,
+            pub_date: new Date().toISOString(),
+            platforms: { 'windows-x86_64': { signature, url } }
+          }, null, 2))
           NODE
-      - uses: actions/upload-artifact@v7
-        with:
-          name: windows-update
-          if-no-files-found: error
-          compression-level: 0
-          path: |
-            desktop/release/StickyNote-Setup-${{ steps.verify.outputs.version }}.exe
-            desktop/release/StickyNote-Setup-${{ steps.verify.outputs.version }}.exe.blockmap
-            desktop/release/latest.yml
 
-  mac:
-    runs-on: macos-15
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: desktop
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-      - run: test "$(uname -m)" = arm64 && test "$(node -p process.arch)" = arm64
-      - run: npm ci
-      - run: npm test
-      - run: npm run dist:mac
-        # Only the ad-hoc identity "-" is used. Never expose signing secrets to PRs.
+      - name: Build and verify the Apple silicon DMG
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && runner.os == 'macOS'
         env:
-          CSC_FOR_PULL_REQUEST: 'true'
-      - name: Verify and launch the Apple silicon DMG
-        shell: bash
+          APPLE_SIGNING_IDENTITY: '-'
         run: |
+          npm run tauri -- build --bundles dmg -- --locked
           version=$(node -p "require('./package.json').version")
           dmg="release/StickyNote-$version-mac-arm64.dmg"
+          mkdir -p release
+          cp src-tauri/target/release/bundle/dmg/*.dmg "$dmg"
           hdiutil verify "$dmg"
           mount=$(mktemp -d)
           hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$mount"
@@ -104,21 +119,24 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = "$version"
           exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")
           test "$(lipo -archs "$app/Contents/MacOS/$exe")" = arm64
-          test "$(lipo -archs "$app/Contents/Frameworks/Electron Framework.framework/Electron Framework")" = arm64
           codesign --verify --deep --strict --verbose "$app"
-          node tests/mac-smoke.cjs "$app"
-      - run: node tests/native-smoke.cjs
+          node tests/bundle-smoke.cjs "$app"
+
       - uses: actions/upload-artifact@v7
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         with:
-          name: macos-arm64
+          name: ${{ matrix.artifact }}
           if-no-files-found: error
           compression-level: 0
-          path: desktop/release/StickyNote-*-mac-arm64.dmg
+          path: |
+            desktop/release/StickyNote-Setup-*.exe
+            desktop/release/StickyNote-Setup-*.exe.sig
+            desktop/release/latest.json
+            desktop/release/StickyNote-*-mac-arm64.dmg
 
   draft:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    needs: [build, mac]
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -133,19 +151,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          VERSION: ${{ needs.build.outputs.version }}
         shell: bash
         run: |
-          tag="v$VERSION"
+          version=$(jq -er '.version | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' latest.json)
+          tag="v$version"
           releases=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name')
           refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref')
           if grep -Fxq "$tag" <<< "$releases" || grep -Fxq "refs/tags/$tag" <<< "$refs"; then
             echo "::error::A release, draft or tag already exists for $tag"
             exit 1
           fi
-          exe="StickyNote-Setup-$VERSION.exe"
-          dmg="StickyNote-$VERSION-mac-arm64.dmg"
+          exe="StickyNote-Setup-$version.exe"
+          dmg="StickyNote-$version-mac-arm64.dmg"
+          test -s "$exe"
+          test -s "$exe.sig"
           test -s "$dmg"
           gh release create "$tag" --draft --target "$GITHUB_SHA" \
             --title "StickyNote Studio $tag" --generate-notes \
-            "$exe" "$exe.blockmap" latest.yml "$dmg"
+            "$exe" "$exe.sig" latest.json "$dmg"

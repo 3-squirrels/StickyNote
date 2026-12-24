@@ -1,7 +1,8 @@
+import './webview.js'
 import React, {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {CatReminder} from './Doodles'
-import {host} from './Paper'
+import {host,initHost} from './Paper'
 import {changeNote,face,isVisible,prepareStudio,normalizeDesktop,legacyNotes,newNote} from './model'
 import NoteList from './NoteList'
 const Planner=React.lazy(()=>import('./Planner'))
@@ -120,6 +121,7 @@ function App({data}) {
         if(a.tab===1||a.tab===2)go(a.tab)
       }
       if(a.type==='focus-item')openReminder(a)
+      if(a.type==='poll-reminders')poll()
       if(a.type==='patch-note')patch(a.id,a.patch,a)
       if(a.type==='save-error')failed(true)
       if(a.type==='save-ok')failed(false)
@@ -134,7 +136,7 @@ function App({data}) {
       }
     }
     poll()
-    const t=setInterval(poll,2500)
+    const t=host?null:setInterval(poll,2500)
     function key(e) {
       if(document.querySelector('dialog[open]'))return
       if(e.key==='Escape'){close();remind(null)}
@@ -214,6 +216,7 @@ function Child({data}) {
 }
 const root=createRoot(document.getElementById('root'))
 async function start(){
+  await initHost()
   const data=host?await host.load():JSON.parse(localStorage.getItem('sticky-v1'))
   if(host&&host.role!=='main')root.render(<Child data={data}/>)
   else root.render(<App data={data}/>)

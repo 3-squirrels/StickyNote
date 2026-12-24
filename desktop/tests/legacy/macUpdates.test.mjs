@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createMacUpdates } from '../electron/macUpdates.cjs'
+import { createMacUpdates } from './macUpdates.cjs'
 
 const release = {
   tag_name: 'v0.10.0',

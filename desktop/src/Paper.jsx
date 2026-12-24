@@ -8,8 +8,10 @@ import FontPicker from './FontPicker'
 import {clamp,face,papers,placeSticker,stickerAngle,stickerMin,stickerMax,
   stickerPosition,stickerSize,stickerTransform,toggleList} from './model'
 import './paper.css'
+import {connectDesktop} from './native'
 
-export const host=window.stickyHost
+export let host
+export async function initHost() { host=await connectDesktop() }
 export function Icon({name,icon:Glyph,active=false,weight,...props}) {
   return <button type="button" className={'ico'+(active?' on':'')} title={name} aria-label={name} {...props}>
     <Glyph size={20} weight={weight||(active?'fill':'regular')}/>

@@ -5,31 +5,28 @@
  "version": "0.4.3",
  "description": "桌面便签、每日计划与笔记",
  "author": "StickyNote",
- "main": "electron/main.cjs",
  "scripts": {
   "dev": "vite --host 127.0.0.1",
-  "preview": "node scripts/preview.cjs",
+  "tauri": "tauri",
+  "preview": "tauri dev",
   "build": "vite build",
-  "start": "npm run build && electron .",
-  "package": "npm run build && node scripts/package.cjs",
-  "dist:win": "npm run build && electron-builder --win nsis --x64 --publish never",
-  "dist:mac": "npm run build && electron-builder --mac dmg --arm64 --publish never",
-  "test": "node --test tests/*.test.mjs"
+  "start": "tauri dev",
+  "package": "tauri build --no-bundle",
+  "dist:win": "tauri build --bundles nsis --target x86_64-pc-windows-msvc",
+  "dist:mac": "tauri build --bundles dmg --target aarch64-apple-darwin",
+  "test": "node --test tests/*.test.mjs tests/legacy/*.test.mjs",
+  "test:native": "cargo build --locked --manifest-path src-tauri/Cargo.toml && node tests/tauri-smoke.mjs",
+  "test:wrap": "npm run build && node tests/paper-wrap-smoke.cjs"
  },
  "type": "module",
  "dependencies": {
-  "electron-updater": "^6.8.11"
- },
- "overrides": {
-  "electron-updater": { "semver": "^7.8.6" }
+  "@tauri-apps/api": "^2.13.0"
  },
  "devDependencies": {
-  "@electron/packager": "^18.4.0",
   "@phosphor-icons/react": "^2.1.7",
+  "@tauri-apps/cli": "^2.13.1",
   "@vitejs/plugin-react": "^5.1.0",
-  "electron": "^38.0.0",
-  "electron-builder": "^26.18.0",
-  "js-yaml": "^4.3.3",
+  "playwright-core": "^1.57.0",
   "react": "^18.3.1",
   "react-dom": "^18.3.1",
   "react-markdown": "^10.1.0",

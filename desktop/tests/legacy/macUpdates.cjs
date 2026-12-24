@@ -1,18 +1,5 @@
 const repo = '3-squirrels/StickyNote'
 
-async function fetchRelease() {
-  // Keep the renderer's local-only network policy intact.
-  const { session } = require('electron')
-  const client = session.fromPartition('mac-updates', { cache: false })
-  const response = await client.fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
-    headers: { Accept: 'application/vnd.github+json' },
-    credentials: 'omit',
-    signal: AbortSignal.timeout(15000)
-  })
-  if (!response.ok) throw Error('Release unavailable')
-  return response.json()
-}
-
 function newer(version, current) {
   const installed = current.split('.').map(Number)
   for (const [i, part] of version.split('.').entries()) {
@@ -22,11 +9,10 @@ function newer(version, current) {
 }
 
 const assetName = version => `StickyNote-${version}-mac-arm64.dmg`
-const openExternal = url => require('electron').shell.openExternal(url)
 
 // Ad-hoc signed builds offer a manual download. Only construct a URL for a
 // stable version from this repository, never open a URL from the API or IPC.
-function createMacUpdates({ current, notify, fetchLatest = fetchRelease, open = openExternal }) {
+function createMacUpdates({ current, notify, fetchLatest, open }) {
   let state = { current, phase: 'idle', visible: false, manualDownload: true }
   let promptOnResult = false
   function publish(patch) {

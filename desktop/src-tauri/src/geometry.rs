@@ -1,0 +1,378 @@
+//! Window positions and sizes use the logical pixels stored in windows.json.
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rect {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+impl Rect {
+    pub fn right(self) -> i32 {
+        self.x.saturating_add(self.width)
+    }
+
+    pub fn bottom(self) -> i32 {
+        self.y.saturating_add(self.height)
+    }
+
+    fn overlap(self, other: Self) -> i64 {
+        let width = self
+            .right()
+            .min(other.right())
+            .saturating_sub(self.x.max(other.x));
+        let height = self
+            .bottom()
+            .min(other.bottom())
+            .saturating_sub(self.y.max(other.y));
+        i64::from(width.max(0)) * i64::from(height.max(0))
+    }
+}
+
+pub fn fit(rect: Rect, area: Rect, min_width: i32, min_height: i32) -> Rect {
+    // Even the minimum editor size may be larger than a small work area.
+    let width = rect.width.max(min_width).min(area.width);
+    let height = rect.height.max(min_height).min(area.height);
+    Rect {
+        x: rect
+            .x
+            .clamp(area.x, area.x.saturating_add(area.width - width)),
+        y: rect
+            .y
+            .clamp(area.y, area.y.saturating_add(area.height - height)),
+        width,
+        height,
+    }
+}
+
+pub fn side_at(rect: Rect, area: Rect) -> Option<&'static str> {
+    const TOLERANCE: i32 = 8;
+    if rect.x <= area.x.saturating_add(TOLERANCE) {
+        Some("left")
+    } else if rect.right() >= area.right().saturating_sub(TOLERANCE) {
+        Some("right")
+    } else if rect.y <= area.y.saturating_add(TOLERANCE) {
+        Some("top")
+    } else {
+        None
+    }
+}
+
+/// The caller fits the saved bounds to their own monitor before placement.
+pub fn place_note(area: Rect, occupied: &[Rect], size: Rect, saved: Option<Rect>) -> Rect {
+    if let Some(old) = saved {
+        if !occupied
+            .iter()
+            .any(|r| r.x.abs_diff(old.x) < 44 && r.y.abs_diff(old.y) < 44)
+        {
+            return old;
+        }
+    }
+
+    let initial = fit(
+        Rect {
+            x: area.right().saturating_sub(size.width).saturating_sub(28),
+            y: area.y.saturating_add(28),
+            ..size
+        },
+        area,
+        260,
+        200,
+    );
+    let mut xs = vec![initial.x];
+    let mut ys = vec![initial.y];
+    for r in occupied {
+        xs.extend([r.x.saturating_sub(initial.width), r.right()]);
+        ys.extend([r.bottom(), r.y.saturating_sub(initial.height)]);
+    }
+    xs.extend([area.x.saturating_add(20), area.x]);
+    ys.extend([area.y.saturating_add(20), area.y]);
+
+    // Shared rows and columns should only be scored once. Preserve candidate
+    // order to break ties between equal gaps exactly as the original desk did.
+    let mut seen = HashSet::with_capacity(xs.len());
+    xs.retain(|&x| seen.insert(x));
+    seen.clear();
+    ys.retain(|&y| seen.insert(y));
+    let mut best = initial;
+    let mut score = i64::MAX;
+    for y in ys {
+        for &x in &xs {
+            let candidate = fit(Rect { x, y, ..initial }, area, 260, 200);
+            let mut cost = 0_i64;
+            for &other in occupied {
+                cost = cost.saturating_add(candidate.overlap(other));
+                if cost >= score {
+                    break;
+                }
+            }
+            if cost == 0 {
+                return candidate;
+            }
+            if cost < score {
+                score = cost;
+                best = candidate;
+            }
+        }
+    }
+    if occupied.iter().any(|r| r.x == best.x && r.y == best.y) {
+        let gap = 36 * (1 + (occupied.len() % 5) as i32);
+        let offset = |pos: i32, start: i32| {
+            if pos > start.saturating_add(gap) {
+                pos - gap
+            } else {
+                pos.saturating_add(gap)
+            }
+        };
+        best.x = offset(best.x, area.x);
+        best.y = offset(best.y, area.y);
+        best = fit(best, area, 260, 200);
+    }
+    best
+}
+
+pub fn bookmark_rect(side: &str, area: Rect, count: usize, expanded: bool, y: Option<i32>) -> Rect {
+    let width = area.width.min(if expanded { 198 } else { 12 });
+    let rows = count.saturating_mul(40).saturating_add(8);
+    let height = rows.min((i64::from(area.height) * 9 / 10) as usize) as i32;
+    Rect {
+        x: if side == "left" {
+            area.x
+        } else {
+            area.right() - width
+        },
+        y: y.unwrap_or(area.y).clamp(area.y, area.bottom() - height),
+        width,
+        height,
+    }
+}
+
+// The renderer shows just 5 px of paper but accepts hover across the full 10 px.
+pub const EDGE_HEIGHT: i32 = 10;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Edge {
+    pub left: i32,
+    pub width: i32,
+}
+
+/// Supply the notes on one monitor, in stable order for coincident centers.
+/// An edge is relative to its note, so an expanded editor retains its position.
+pub fn top_edges(rects: &[(String, Rect)]) -> HashMap<String, Edge> {
+    struct Strip<'a> {
+        id: &'a str,
+        x: i64,
+        start: i64,
+        end: i64,
+        twice_center: i64,
+        limit: i64,
+    }
+    let mut strips: Vec<_> = rects
+        .iter()
+        .map(|(id, rect)| {
+            let x = i64::from(rect.x);
+            let width = i64::from(rect.width);
+            let inset = 24.min(width / 4);
+            Strip {
+                id,
+                x,
+                start: x + inset,
+                end: x + width - inset,
+                twice_center: x * 2 + width,
+                limit: 0,
+            }
+        })
+        .collect();
+    strips.sort_by_key(|strip| strip.twice_center);
+
+    // Match the browser preview: reserve space right-to-left, then divide the
+    // overlap at each midpoint. Shrink the minimum only if a strip cannot fit.
+    let mut edges = HashMap::with_capacity(rects.len());
+    for min in (12..=96_i64).rev().step_by(4).chain((1..=8).rev()) {
+        let gap = 6.min(min - 1);
+        let mut limit = i64::MAX;
+        for strip in strips.iter_mut().rev() {
+            strip.limit = strip.end.min(limit);
+            limit = strip.limit - min - gap;
+        }
+        let mut left = i64::MIN;
+        for (i, strip) in strips.iter().enumerate() {
+            left = left.max(strip.start);
+            if strip.limit - left < min {
+                break;
+            }
+            let split = strips.get(i + 1).map_or(strip.end, |next| {
+                // Round toward negative infinity on monitors left of the primary.
+                (strip.twice_center + next.twice_center - 2 * gap).div_euclid(4)
+            });
+            let right = strip.limit.min(split.max(left + min));
+            edges.insert(
+                strip.id.to_owned(),
+                Edge {
+                    left: (left - strip.x) as i32,
+                    width: (right - left) as i32,
+                },
+            );
+            left = right + gap;
+        }
+        if edges.len() == strips.len() {
+            return edges;
+        }
+        edges.clear();
+    }
+    // More notes than pixels: keep every strip inside its own sheet.
+    for strip in strips {
+        edges.insert(
+            strip.id.to_owned(),
+            Edge {
+                left: (strip.start - strip.x) as i32,
+                width: (strip.end - strip.start) as i32,
+            },
+        );
+    }
+    edges
+}
+
+pub fn top_dock_hit(x: i32, y: i32, rect: Rect, display: Rect, edge: Option<Edge>) -> bool {
+    if let Some(edge) = edge {
+        let left = rect.x.saturating_add(edge.left);
+        (left..left.saturating_add(edge.width)).contains(&x)
+            && (rect.y..rect.y.saturating_add(EDGE_HEIGHT)).contains(&y)
+    } else {
+        (rect.x..rect.right()).contains(&x) && (display.y..rect.bottom()).contains(&y)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rect(x: i32, y: i32, width: i32, height: i32) -> Rect {
+        Rect {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    #[test]
+    fn saved_coordinates_and_corner_priority_survive_screen_changes() {
+        let area = rect(-1024, 32, 1024, 640);
+        let saved: Rect =
+            serde_json::from_str(r#"{"x":-2000,"y":-1,"width":180,"height":170}"#).unwrap();
+        let left = fit(saved, area, 260, 200);
+        assert_eq!(left, rect(-1024, 32, 260, 200));
+        assert_eq!(fit(saved, area, 1280, 720), area);
+        let right = fit(rect(1300, 848, 350, 900), area, 260, 200);
+        assert_eq!(right, rect(-350, 32, 350, 640));
+        assert_eq!(side_at(left, area), Some("left"));
+        assert_eq!(side_at(right, area), Some("right"));
+        assert_eq!(side_at(rect(-900, 40, 300, 300), area), Some("top"));
+        assert_eq!(side_at(rect(-900, 41, 300, 300), area), None);
+    }
+
+    #[test]
+    fn restore_keeps_free_locations_and_moves_colliding_notes() {
+        let area = rect(-1440, 24, 1440, 900);
+        let size = rect(0, 0, 328, 324);
+        let mut notes = Vec::new();
+        for y in [52, 376] {
+            for x in [-356, -684, -1012, -1340] {
+                let next = place_note(area, &notes, size, notes.first().copied());
+                assert_eq!(next, rect(x, y, 328, 324));
+                notes.push(next);
+            }
+        }
+        let saved = notes.pop();
+        assert_eq!(Some(place_note(area, &notes, size, saved)), saved);
+    }
+
+    #[test]
+    fn crowded_screen_exposes_grab_area() {
+        let area = rect(0, 0, 600, 500);
+        let size = rect(0, 0, 328, 324);
+        let mut notes = Vec::new();
+        for (x, y) in [(244, 28), (0, 176), (272, 176), (0, 0), (272, 0), (36, 140)] {
+            let next = place_note(area, &notes, size, None);
+            assert_eq!(next, rect(x, y, 328, 324));
+            notes.push(next);
+        }
+    }
+
+    #[test]
+    fn bookmarks_stay_at_the_top_unless_dragged() {
+        let area = rect(-1440, 24, 1440, 900);
+        for expanded in [false, true] {
+            let width = if expanded { 198 } else { 12 };
+            let right = bookmark_rect("right", area, 3, expanded, None);
+            assert_eq!(right, rect(-width, 24, width, 128));
+            for side in ["left", "right"] {
+                let bar = bookmark_rect(side, area, 48, expanded, Some(-90));
+                assert_eq!((bar.y, bar.height), (24, 810));
+                assert_eq!(bookmark_rect(side, area, 3, expanded, Some(180)).y, 180);
+                assert_eq!(
+                    bookmark_rect(side, area, 3, expanded, Some(2000)).bottom(),
+                    924
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn overlapping_paper_edges_match_the_preview() {
+        let cases = [
+            (
+                vec![(90, 328); 4],
+                vec![(24, 70), (100, 64), (170, 64), (240, 64)],
+            ),
+            (
+                vec![(118, 420), (297, 288), (73, 328), (113, 402)],
+                vec![(245, 96), (168, 96), (24, 158), (148, 96)],
+            ),
+            (vec![(-1008, 317), (-876, 319)], vec![(24, 198), (96, 199)]),
+        ];
+        for (coords, expected) in cases {
+            let notes: Vec<_> = coords
+                .into_iter()
+                .enumerate()
+                .map(|(id, (x, w))| (id.to_string(), rect(x, 0, w, 324)))
+                .collect();
+            let edges = top_edges(&notes);
+            for ((id, r), (left, width)) in notes.iter().zip(expected) {
+                assert_eq!(edges[id], Edge { left, width });
+                for x in [r.x + left, r.x + left + width - 1] {
+                    let hits = notes.iter().filter(|(key, note)| {
+                        top_dock_hit(x, 5, *note, Rect::default(), Some(edges[key]))
+                    });
+                    assert_eq!(hits.count(), 1);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn hover_target_covers_ten_pixels_and_expands_to_the_full_note() {
+        let display = rect(-1440, -900, 1440, 900);
+        let note = rect(-1000, -860, 328, 324);
+        let edge = Some(top_edges(&[("only".into(), note)])["only"]);
+        assert_eq!(
+            edge,
+            Some(Edge {
+                left: 24,
+                width: 280
+            })
+        );
+        assert!(top_dock_hit(-976, -860, note, display, edge));
+        assert!(top_dock_hit(-900, -851, note, display, edge));
+        assert!(!top_dock_hit(-900, -850, note, display, edge));
+        assert!(!top_dock_hit(-977, -860, note, display, edge));
+        assert!(!top_dock_hit(-696, -860, note, display, edge));
+        assert!(!top_dock_hit(-900, -880, note, display, edge));
+        assert!(top_dock_hit(-900, -880, note, display, None));
+        assert!(!top_dock_hit(-900, -536, note, display, None));
+    }
+}
