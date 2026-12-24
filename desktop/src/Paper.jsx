@@ -3,6 +3,7 @@ import {createPortal} from 'react-dom'
 import {BookOpenText, GearSix, SlidersHorizontal, ArrowCounterClockwise, ArrowsOutSimple, Check, DotsThree, ImageSquare, ListChecks,
   LockKey, Minus, Monitor, Palette, Plus, SidebarSimple, Smiley, Snowflake, Trash, X, TextT} from '@phosphor-icons/react'
 import {Sticker} from './Doodles'
+import StickerLayers from './StickerLayers'
 import {stickerGroups} from './stickers'
 import Snow from './Snow'
 import StickerSnow from './StickerSnow'
@@ -119,10 +120,16 @@ function Photo({note,patch,replace}) {
   </div>
 }
 
-function Decal({sticker,active,select,adjust,scale,surfaces}) {
+function Decal({sticker,active,select,adjust,scale,surfaces,openLayers}) {
   const [draft,preview]=useState(null)
   const {id,type,x,y,size,angle}={...sticker,...draft}
   const width=size*scale
+  function layers(e) {
+    e.preventDefault()
+    e.stopPropagation()
+    select(id)
+    openLayers(e)
+  }
   function start(mode,e) {
     if(e.button!==0||!e.isPrimary)return
     e.currentTarget.focus({preventScroll:true})
@@ -171,14 +178,14 @@ function Decal({sticker,active,select,adjust,scale,surfaces}) {
     return <button type="button" role="slider" aria-label={label} title={'拖动或按方向键'+label}
       className={'decal-handle decal-'+mode} style={style} aria-valuemin={min}
       aria-valuemax={max} aria-valuenow={value} aria-valuetext={resize?Math.round(width)+' 像素':value+'°'}
-      onPointerDown={e=>start(mode,e)} onKeyDown={keyboard}>
+      onPointerDown={e=>start(mode,e)} onKeyDown={keyboard} onContextMenu={layers}>
       <Icon size={14} weight="bold" style={resize?{transform:'rotate('+angle+'deg) scaleX(-1)'}:undefined}/>
     </button>
   }
   return <>
     <button type="button" className={'decal'+(active?' editing':'')} data-type={type} aria-label="调整贴纸"
       style={{left:x+'%',top:y+'%',width,transform:'translate(-50%,-50%) rotate('+angle+'deg)'}}
-      onPointerDown={e=>start('move',e)} onClick={()=>select(id)}>
+      onPointerDown={e=>start('move',e)} onClick={()=>select(id)} onContextMenu={layers} aria-haspopup="menu">
       <Sticker type={type}/>
       {surfaces&&<StickerSnow surfaces={surfaces} type={type} angle={angle}/>}
     </button>
@@ -383,7 +390,7 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
           placeholder="写点什么…" onChange={e=>patch({text:e.target.value})}/>}
     </div>
     {n.stickers.map(s=><Decal key={s.id} sticker={s} active={active===s.id} surfaces={n.snow===true?surfaces:null}
-      select={select} adjust={adjust} scale={mini ? 0.68 : 1}/>)}
+      select={select} adjust={adjust} openLayers={menu('layers')} scale={mini ? 0.68 : 1}/>)}
     {selected&&<div className="sticker-edit frost">
       <Icon name="缩小" icon={Minus} onClick={()=>adjust(active,{size:stickerSize(selected.size-10)})}/>
       <Icon name="放大" icon={Plus} onClick={()=>adjust(active,{size:stickerSize(selected.size+10)})}/>
@@ -408,7 +415,8 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
       {restore&&<Icon icon={Monitor} name="取回" onClick={restore}/>}
       <Icon name="更多操作" icon={mini?SlidersHorizontal:DotsThree} onClick={menu('more')}/>
     </div>}
-    {popup&&<Popup anchor={popup} close={close}>
+    {popup?.type==='layers' ? selected&&<StickerLayers anchor={popup} close={close} stickers={n.stickers}
+      selected={selected} change={stickers=>action({stickers})}/> : popup&&<Popup anchor={popup} close={close}>
       <div className="pop-title"><strong>{{style:'便签样式',stickers:'贴纸',more:'便签操作',font:'字体和字号'}[popup.type]}</strong>
         <Icon icon={X} name="关闭" onClick={close}/></div>
       {popup.type==='style'&&<div className="choose-paper">

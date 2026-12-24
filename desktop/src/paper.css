@@ -93,10 +93,10 @@
 .photo:hover .photo-size,.photo:focus-within .photo-size,.photo.sizing .photo-size,.photo.sizing output,.photo-size:focus-visible+output{opacity:1}
 .photo-size:hover{background:var(--accent)}
 @media(hover:none){.photo-size{opacity:1}}
-.decal{position:absolute;aspect-ratio:1;padding:0;cursor:grab;touch-action:none}
-.decal.editing{outline:1.5px dashed #54433295;outline-offset:2px;border-radius:9px;z-index:2}
-/* Keep the scarf in front, but let the exposed face underneath be dragged. */
-.decal[data-type="santa-scarf"]{z-index:3;pointer-events:none}
+.decal{position:absolute;z-index:1;aspect-ratio:1;padding:0;cursor:grab;touch-action:none}
+.decal.editing{outline:1.5px dashed #54433295;outline-offset:2px;border-radius:9px}
+/* The opening in the scarf should still let the face underneath be dragged. */
+.decal[data-type="santa-scarf"]{pointer-events:none}
 .decal[data-type="santa-scarf"] .doodle-sticker path{pointer-events:visiblePainted}
 .decal-handle{position:absolute;z-index:5;transform:translate(-50%,-50%);display:grid;place-items:center;width:22px;height:22px;border-radius:50%;color:var(--ink);background:var(--paper-white);box-shadow:0 0 0 1px #48342020,0 2px 5px #48342026;touch-action:none;cursor:grab}
 .decal-handle svg{pointer-events:none}
@@ -123,6 +123,13 @@
 .note-typography output{width:46px;font:600 13px/1.5 var(--ui);font-variant-numeric:tabular-nums;text-align:center}
 .sheet:has(.writing.untitled) .paper-heading:focus-within{opacity:1}
 .paper-pop{position:fixed;z-index:3000;width:min(292px,calc(100% - 20px));padding:14px 16px;border-radius:19px;max-height:calc(100% - 20px);overflow:auto}
+.paper-pop[data-popup="layers"]{width:min(142px,calc(100% - 16px));padding:5px;border-radius:14px;box-shadow:0 6px 22px #4d392624,0 1px 3px #42342a12}
+.paper-pop[data-popup="layers"] button{height:32px;padding:0 11px;gap:10px;font-size:13px}
+.paper-pop[data-popup="layers"] button:nth-child(3){position:relative;margin-top:7px}
+.paper-pop[data-popup="layers"] button:nth-child(3):before{content:"";position:absolute;inset:-4px 7px auto;height:1px;background:var(--line-soft)}
+.paper-pop[data-popup="layers"] button:disabled{opacity:.35;background:transparent}
+.paper-pop[data-popup="layers"] button:enabled:is(:hover,:focus-visible){background:#fff1a8;outline:none}
+.paper-pop[data-popup="layers"] svg{width:16px;height:16px}
 .pop-title,.actions{display:flex;align-items:center;gap:8px;justify-content:space-between}
 .actions{justify-content:flex-end;margin-top:16px}
 .paper-pop[data-popup="stickers"]{display:flex;flex-direction:column;padding:10px 12px 12px;gap:8px;overflow:hidden}

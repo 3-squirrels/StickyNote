@@ -67,11 +67,21 @@ async function exercise() {
         const snow = await el('.snow-toggle[aria-pressed="false"]')
         snow.click()
         await wait(async () => (await host.load()).note.snow,'child snow saved')
-        await click('.tools [aria-label="贴纸"]')
-        await click('.sticker-groups [data-group="christmas"]')
-        await click('.choose-sticker [aria-label="圣诞老人"]')
-        await click('.sticker-edit [aria-label="完成"]')
+        for (const name of ['圣诞老人','圣诞围巾']) {
+          await click('.tools [aria-label="贴纸"]')
+          await click('.sticker-groups [data-group="christmas"]')
+          await click(`.choose-sticker [aria-label="${name}"]`)
+          await click('.sticker-edit [aria-label="完成"]')
+        }
+        const scarf = await el('.decal[data-type="santa-scarf"]')
+        scarf.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true, cancelable:true, clientX:innerWidth-5, clientY:innerHeight-5}))
+        const menu = await el('[role="menu"][aria-label="贴纸层级"]')
+        const rect = menu.getBoundingClientRect()
+        check(rect.right <= innerWidth && rect.bottom <= innerHeight,'layer menu fits')
+        Array.from(menu.children).find(btn => btn.textContent==='置于底层').click()
+        await wait(async () => (await host.load()).note.stickers[0]?.type==='santa-scarf','save layer order')
       }
+      check(document.querySelector('.decal').dataset.type==='santa-scarf','scarf remains behind Santa')
       await el('.snow-cap')
       await el('.decal[data-type="santa"] .sticker-snow path[d^="M"]')
       const source = crypto.randomUUID()
@@ -156,6 +166,7 @@ try {
   assert.equal(state.notes[1].title,'restored')
   assert.equal(state.notes[0].snow,false)
   assert.equal(state.notes[1].snow,true)
+  assert.deepEqual(state.notes[1].stickers.map(s => s.type),['santa-scarf','santa'])
   assert.equal(state.settings.character,'santa')
   console.log('Tauri desktop smoke passed')
 } finally {

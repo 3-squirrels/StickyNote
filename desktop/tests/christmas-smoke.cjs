@@ -143,6 +143,64 @@ async function checkStickerSnow(card, count) {
     el.getAttribute('aria-hidden') === 'true' && getComputedStyle(el).pointerEvents === 'none')))
 }
 
+async function stickerLayers(page) {
+  // Partially overlap three stickers near the viewport edge, leaving Santa's right side exposed.
+  await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('sticky-v1'))
+    const note = state.notes[0]
+    note.browserRect = { left: innerWidth - 288, top: innerHeight - 252, width: 288, height: 252 }
+    note.stickers = ['apple', 'gift', 'santa'].map((type, i) =>
+      ({ id: type, type, x: 50 + i * 10, y: 60, angle: 0, size: 125 }))
+    localStorage.setItem('sticky-v1', JSON.stringify(state))
+  })
+  await page.reload()
+  const card = page.locator('.mini-window .sheet').first()
+  const menu = page.locator('.paper-pop[data-popup="layers"]')
+  const item = name => menu.getByRole('menuitem', {name, exact: true})
+  async function open() {
+    await card.locator('.decal[data-type="santa"]').click({button:'right', position:{x:72, y:42}})
+    await menu.waitFor()
+    assert.equal(await page.locator('.paper-pop[data-popup="more"]').count(), 0)
+    assert.ok(await menu.evaluate(el => {
+      const r = el.getBoundingClientRect()
+      return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight
+    }))
+  }
+  async function checkOrder(expected) {
+    await menu.waitFor({state:'detached'})
+    const gift = card.locator('.decal[data-type="gift"]')
+    const hit = await gift.evaluate(el => {
+      const r = el.getBoundingClientRect()
+      return document.elementFromPoint(r.x+r.width/2, r.y+r.height/2)?.closest('.decal')?.dataset.type
+    })
+    assert.equal(hit, expected.at(-1))
+    assert.deepEqual(await card.locator('.decal').evaluateAll(els => els.map(el => el.dataset.type)), expected)
+  }
+  await open()
+  assert.ok(await item('上移一层').isDisabled() && await item('置于顶层').isDisabled())
+  await page.keyboard.press('Escape')
+  await checkOrder(['apple','gift','santa'])
+  await open()
+  await page.mouse.click(10, 10)
+  await checkOrder(['apple','gift','santa'])
+  for (const [action, order] of [
+    ['下移一层', ['apple','santa','gift']],
+    ['上移一层', ['apple','gift','santa']],
+    ['置于底层', ['santa','apple','gift']],
+    ['置于顶层', ['apple','gift','santa']]
+  ]) {
+    await open()
+    if (action === '置于顶层') assert.ok(await item('下移一层').isDisabled() && await item('置于底层').isDisabled())
+    await item(action).click()
+    await checkOrder(order)
+    if (action === '置于底层') {
+      await page.waitForFunction(() => JSON.parse(localStorage.getItem('sticky-v1')).notes[0].stickers[0].type === 'santa')
+      await page.reload()
+      await checkOrder(order)
+    }
+  }
+}
+
 async function reminder(page, card) {
   await card.hover()
   await button(card, '设置').click()
@@ -247,7 +305,8 @@ async function run() {
     })
     await page.goto('http://127.0.0.1:' + server.httpServer.address().port)
     await exercise(page)
-    console.log('便签按钮位置、纸张即时保存、独立飘雪、贴纸积雪、清除积雪、圣诞贴纸、圣诞老人提醒和重新加载测试通过')
+    await stickerLayers(page)
+    console.log('便签按钮位置、纸张即时保存、独立飘雪、贴纸积雪、贴纸层级、清除积雪、圣诞贴纸、圣诞老人提醒和重新加载测试通过')
   } finally {
     await browser?.close()
     await server.close()

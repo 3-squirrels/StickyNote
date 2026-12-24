@@ -25,6 +25,14 @@ export function placeSticker(type,placed) {
   const [x,y]=spots.find(([x,y])=>placed.every(s=>Math.hypot(x-s.x,y-s.y)>25)) || [50,50]
   return sticker(type,x,y,76,type==='bean-wave'?-4:10)
 }
+// Stickers paint in array order, from the back of the note to the front.
+export function moveSticker(stickers,from,to) {
+  if(from===to || !stickers[from] || !stickers[to])return stickers
+  const next=stickers.slice()
+  const [item]=next.splice(from,1)
+  next.splice(to,0,item)
+  return next
+}
 export const clamp = (n,min,max) => Math.min(Math.max(min,n),max)
 export const stickerMin=32, stickerMax=175
 export const stickerSize = size => clamp(Math.round(size),stickerMin,stickerMax)
@@ -92,6 +100,14 @@ function migrateNote(note,front) {
   return {...rest,archived:!note.hidden && (note.archived ?? (onBoard && !note.deleted))}
 }
 
+const isScarf = s => s.type==='santa-scarf'
+function migrateStickerOrder(note) {
+  if(note.stickerOrder || !note.stickers?.some(isScarf))return note
+  // Earlier versions drew every scarf on top regardless of insertion order.
+  const ordered=[...note.stickers.filter(s=>!isScarf(s)),...note.stickers.filter(isScarf)]
+  return {...note,stickers:ordered,stickerOrder:'bottom-first'}
+}
+
 export function prepareStudio(data) {
   if(!data) return initial()
   // Previous releases cleared the sample flag on the first edit. Never
@@ -99,7 +115,7 @@ export function prepareStudio(data) {
   const kept=data.notes.filter(n=>n.sample!==true)
   const shown=n=>isVisible(n)&&!n.wallOnly
   const front=kept.find(n=>n.id===data.front && shown(n)) || kept.find(shown)
-  const notes=kept.map(n=>migrateNote(n,front))
+  const notes=kept.map(n=>migrateStickerOrder(migrateNote(n,front)))
   let settings=data.settings || {...defaults}
   if('phrases' in settings) {
     const phrases=cleanPhrases(settings.phrases)
@@ -120,6 +136,7 @@ export function legacyNotes(source) {
     .map(p=>newNote('butter',{title:String(p.title||''),text:String(p.text||'')}))
 }
 export function changeNote(notes,id,patch) {
+  if(patch.stickers?.some(isScarf))patch={...patch,stickerOrder:'bottom-first'}
   return notes.map(n=>n.id===id?{...n,...patch,...(n.sample===true?{sample:false}:{})}:n)
 }
 export function toggleList(n) {

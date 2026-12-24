@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {stickerGroups, stickersById} from '../src/stickers.js'
-import {changeNote, cleanPhrases, initial, isVisible, legacyNotes, newNote, normalizeDesktop, papers, placeSticker, prepareStudio, sticker, stickerPosition, stickerTransform, toggleList} from '../src/model.js'
+import {changeNote, cleanPhrases, initial, isVisible, legacyNotes, moveSticker, newNote, normalizeDesktop, papers, placeSticker, prepareStudio, sticker, stickerPosition, stickerTransform, toggleList} from '../src/model.js'
 
 test('首次启动只有一张可移动的空白便签',()=>{
   const state=prepareStudio(null)
@@ -77,6 +77,32 @@ test('贴纸分类保留旧编号，六种锅小酥表情与提醒选择分别�
     assert.equal(restored.settings.character,character)
     assert.deepEqual(restored.notes[0].stickers,stickers)
   }
+})
+
+test('调整贴纸层级只移动选中的那张，越界和单张操作保持原样',()=>{
+  const a=sticker('apple',13,24,68,-9), b=sticker('apple'), c=sticker('gift')
+  const items=Object.freeze([a,b,c])
+  assert.deepEqual(moveSticker(items,1,2),[a,c,b])
+  assert.deepEqual(moveSticker(items,1,0),[b,a,c])
+  assert.deepEqual(moveSticker(items,0,2),[b,c,a])
+  assert.deepEqual(moveSticker(items,2,0),[c,a,b])
+  assert.equal(moveSticker(items,0,-1),items)
+  assert.equal(moveSticker(items,2,3),items)
+  const single=[a]
+  assert.equal(moveSticker(single,0,0),single)
+})
+
+test('旧围巾初次打开保留前景位置，手动置底后重开不再调整',()=>{
+  const state=initial()
+  const scarf=sticker('santa-scarf'), cat=sticker('bean')
+  assert.equal(prepareStudio(state).notes[0],state.notes[0])
+  state.notes[0].stickers=[scarf,cat]
+  const migrated=prepareStudio(state)
+  assert.deepEqual(migrated.notes[0].stickers,[cat,scarf])
+  const stickers=moveSticker(migrated.notes[0].stickers,1,0)
+  const notes=changeNote(migrated.notes,migrated.front,{stickers})
+  const restored=prepareStudio(JSON.parse(JSON.stringify({...migrated,notes})))
+  assert.deepEqual(restored.notes[0].stickers,[scarf,cat])
 })
 
 test('每张便签独立保存飘雪开关，收起再取回仍保留圣诞贴纸和提醒角色',()=>{
