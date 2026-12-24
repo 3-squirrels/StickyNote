@@ -1,13 +1,14 @@
 .in-browser{background:var(--canvas)}
 .in-browser:before{content:"";position:absolute;inset:0;pointer-events:none;background-image:url('./grain.png');opacity:.01;z-index:-1}
 .mini-stage{position:relative;width:100%;height:100%;isolation:isolate}
-.top-dock-trigger{position:fixed;top:0;z-index:2000001;filter:drop-shadow(0 1px 1.5px #432e1640)}
-.top-edge-paper{position:absolute;inset:-32px 0 0;isolation:isolate;pointer-events:none;--alpha:1;--line:16px}
+.top-dock-trigger{position:fixed;top:0;z-index:2000001;filter:drop-shadow(0 1px 1px #432e1633)}
+/* Show 5px of paper while keeping the full 10px hover target. */
+.top-edge-paper{position:absolute;inset:-32px 0 5px;isolation:isolate;pointer-events:none;--alpha:1;--line:16px}
 .top-edge-paper:is(.paw,.glass){border-radius:0 0 10px 10px}
 .top-edge-paper.butter .surface:after{width:14px;height:8px}
 .top-edge-paper.grid .surface{background-size:12px 12px}
 .top-edge-paper.ticket :is(.surface,.paper-layer){mask-size:9px 4px,100% calc(100% - 7px),9px 4px}
-.top-edge-paper:after{content:"";position:absolute;bottom:4px;left:50%;transform:translateX(-50%);width:min(18px,35%);height:3px;background:radial-gradient(circle,#6d532c69 1px,transparent 1.4px) center/6px 3px}
+.top-edge-paper:after{content:"";position:absolute;bottom:1px;left:50%;transform:translateX(-50%);width:min(18px,35%);height:3px;background:radial-gradient(circle,#6d532c69 1px,transparent 1.4px) center/6px 3px}
 .top-dock-trigger[aria-expanded="true"] .top-edge-paper{visibility:hidden}
 .top-dock-trigger:focus-visible{outline:1px solid var(--ink);outline-offset:0}
 .in-browser .bookmarks-root{z-index:150}
