@@ -30,8 +30,8 @@
 .ticket{--paper:#fffbee;--tone:transparent}
 .ticket .surface,.ticket .paper-layer{mask:conic-gradient(from 135deg at top,black 90deg,transparent 0) top/14px 7.5px repeat-x,linear-gradient(black 0 0) center/100% calc(100% - 14px) no-repeat,conic-gradient(from -45deg at bottom,black 90deg,transparent 0) bottom/14px 7.5px repeat-x}
 .ticket.sheet{padding:39px 29px 44px}
-.ticket .paper-heading {height:calc(var(--line) + 10px);border-bottom:2px dashed #63594266;margin-bottom:8px}
-.ticket .paper-heading input {text-align:center}
+.ticket .paper-heading {border-bottom:2px dashed #63594266;margin-bottom:8px}
+.ticket .paper-heading textarea {text-align:center}
 .glass {--paper:#fffdf9;border-radius:20px}
 .glass .surface {background:linear-gradient(150deg,#fff,#f8f3ef 57%,#fffcfa);border:2px solid white;box-shadow:inset 0 -4px 14px #98785718,inset 0 0 0 3px #ffffffa6}
 .glass .paper-layer {display:none}
@@ -59,27 +59,26 @@
 .paw .fastener {width:125px;height:43px}
 .paw .fastener i,.paw .fastener b{position:absolute;left:0;top:0;width:48px;height:43px;border-radius:50% 50% 43% 43%;background:radial-gradient(ellipse at 50% 67%,#ffa7a3 0 24%,transparent 26%),radial-gradient(ellipse at 23% 42%,#ffaba6 0 9%,transparent 11%),radial-gradient(ellipse at 50% 24%,#ffaba6 0 10%,transparent 12%),radial-gradient(ellipse at 77% 42%,#ffaba6 0 9%,transparent 11%),#fff6e9;box-shadow:inset -2px -4px 4px #b16f4937,0 3px 5px #81482e39;transform:rotate(-12deg)}
 .paw .fastener b{left:auto;right:0;transform:rotate(12deg)}
-.writing {display:flex;flex-direction:column;min-height:0;flex:1}
-.writing input,.writing textarea{padding:0;border:none;outline:0;width:100%;min-width:0;border-radius:0;background:transparent;color:inherit;font:inherit;resize:none;scrollbar-width:thin}
-.writing textarea{flex:1;min-height:28px;overflow-wrap:anywhere;cursor:text}
-.paper-heading{height:var(--line);position:relative;flex:none;font-weight:600;margin-bottom:9px}
+/* Keep a single scroll area as the paper, font and text change size. */
+.writing {display:flex;flex-direction:column;min-height:0;min-width:0;flex:1;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:#705c394d transparent;touch-action:pan-y}
+.writing textarea{display:block;padding:0;border:none;outline:0;width:100%;min-width:0;border-radius:0;background:transparent;color:inherit;font:inherit;resize:none;cursor:text;
+  field-sizing:content;min-height:var(--line);overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere}
+.paper-body{flex:1 0 auto}
+.paper-heading{position:relative;flex:none;font-weight:600;margin-bottom:9px}
 .sheet.compact .paper-heading{font-size:1.07em}
-.paper-heading input {height:100%}
 .paper-heading span {position:absolute;left:0;bottom:4px;max-width:100%;pointer-events:none;color:transparent;white-space:nowrap;overflow:hidden;line-height:8px;background:var(--tone);border-radius:49% 12% 34% 17%;transform:rotate(-1.5deg);z-index:-1;opacity:.58}
 .writing.untitled .paper-heading{opacity:0;height:0;margin:0;transform:translateY(-21px)}
-.writing.untitled .paper-heading input{height:30px;font-size:19px;position:absolute;top:-4px;left:0}
+.writing.untitled .paper-heading textarea{min-height:0;height:24px;line-height:24px;font-size:19px;position:absolute;top:0;left:0}
 .writing.untitled:focus-within .paper-heading,.sheet:hover .writing.untitled .paper-heading{opacity:1}
 .writing.untitled{padding-top:16px}
-.paw .writing.untitled textarea{text-align:center}
-.paper-list{overflow:auto;scrollbar-width:thin;margin-left:2px}
-.paper-list>div {display:flex;align-items:center;gap:12px;height:var(--line)}
-.paper-list button {display:grid;place-items:center;flex:none;border:2px solid currentColor;width:.76em;height:.76em;font-size:inherit;border-radius:4px;transform:rotate(-3deg);padding:0;position:relative}
+.paw .writing.untitled .paper-body{text-align:center}
+.paper-list{flex:none;margin-left:2px}
+.paper-list>div {display:flex;align-items:flex-start;gap:12px}
+.paper-list textarea{flex:1;min-width:0}
+.paper-list button {display:grid;place-items:center;flex:none;margin-top:calc(var(--line)/2 - .37em);border:2px solid currentColor;width:.76em;height:.76em;font-size:inherit;border-radius:4px;transform:rotate(-3deg);padding:0;position:relative}
 .paper-list button svg{position:absolute;bottom:-1px;left:0;color:#657d24}
-.crossed input{text-decoration:line-through;opacity:.55}
-.writing:not(.untitled),.with-image .writing{overflow:auto;scrollbar-width:thin}
-.writing textarea,.writing .paper-list{min-height:var(--line)}
+.crossed textarea{text-decoration:line-through;opacity:.55}
 .with-image .writing{padding:0;container-type:size}
-.with-image textarea,.with-image .paper-list{flex:1 0 var(--line)}
 .photo{
   --available:max(48px,100cqh - var(--line) * 2 - 25px);
   flex:none;align-self:center;position:relative;margin-bottom:7px;

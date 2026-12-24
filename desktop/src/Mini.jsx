@@ -135,6 +135,8 @@ export function Mini({note,create,patch,settings,go,open,focus,bounds,zIndex,rai
     const resize=target.closest('.mini-resize')
     if(note.locked||e.button!==0||!e.isPrimary||!e.currentTarget.contains(target))return
     if(!resize&&target.closest('button:not(.mini-grab),textarea,input,select,a,.tools,.sticker-edit,.mini-menu,.photo,.paper-pop'))return
+    // Leave a scrollbar drag to the paper, without disabling drags on blank space.
+    if(target.matches('.writing')&&e.clientX-target.getBoundingClientRect().left>=target.clientWidth)return
     e.preventDefault()
     const el=e.currentTarget
     const x=e.clientX,y=e.clientY

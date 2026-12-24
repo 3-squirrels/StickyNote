@@ -4,7 +4,7 @@
 .top-dock-trigger{position:fixed;top:0;height:3px;z-index:2000001;background:transparent;border:0;padding:0}
 .top-dock-trigger:focus-visible{outline:1px solid var(--ink);outline-offset:0}
 .in-browser .bookmarks-root{z-index:150}
-.mini-window{width:100%;height:100%;padding:23px 24px 49px;position:fixed;inset:0 auto auto 0;isolation:isolate;transform:translateY(var(--popover-lift,0px))}
+.mini-window{width:100%;height:100%;padding:23px 24px 49px;position:fixed;inset:0 auto auto 0;isolation:isolate;transform:translateY(var(--popover-lift,0px));container:note / size}
 .mini-window.native{height:var(--note-window-height,100%)}
 .mini-window .sheet{width:100%;height:100%;padding:40px 19px 33px;--line:calc(var(--size)*1.48);box-shadow:0 6px 15px #34250e1c,1px 1px 2px #473f231f}
 .mini-grab,.mini-resize{position:absolute;display:grid;place-items:center;width:30px;height:26px;bottom:4px;opacity:.44;touch-action:none;color:#554528;border-radius:9px;z-index:3}
@@ -33,11 +33,10 @@
 .mini-window .paper-list button svg{width:20px;height:20px;left:-1px;bottom:-2px}
 .mini-window .writing.untitled{padding-top:24px}
 .mini-window .writing.untitled .paper-heading{transform:translateY(-23px)}
-.mini-window .writing.untitled .paper-heading input{font-size:18px}
-.mini-window .writing.untitled textarea::placeholder,.mini-window .paper-heading input::placeholder{color:#5e522f88}
+.mini-window .writing.untitled .paper-heading textarea{font-size:18px}
+.mini-window .writing.untitled textarea::placeholder,.mini-window .paper-heading textarea::placeholder{color:#5e522f88}
 .mini-window .sheet.with-image{padding:40px 12px 27px}
 .mini-window .with-image .writing.untitled{padding:0}
-.mini-window .with-image textarea{flex-basis:1.6em;font-size:1em}
 .mini-window .with-image .photo{margin-bottom:4px}
 .mini-window .sheet.ruled{padding-left:48px;padding-right:12px}
 .mini-window .ruled .surface{background-position:0 0,0 43px,0 0}
@@ -50,7 +49,12 @@
 .mini-window .sheet .paper-layer{opacity:.032}
 .mini-window .sheet .paper-list button{border-color:#514728}
 .mini-window .mini-top>.ico svg{stroke:currentColor;stroke-width:4px}
-.mini-window .ticket .paper-heading{height:var(--line);margin-bottom:5px}
+.mini-window .ticket .paper-heading{margin-bottom:5px}
+/* Fit a title and three lines at the default font size on the shortest paper. */
+@container note (height < 210px){
+  .mini-window .sheet{--line:calc(var(--size)*1.3);padding-top:37px;padding-bottom:31px}
+  .mini-window .writing:not(.untitled) .paper-heading{line-height:1.35;margin-bottom:3px}
+}
 .mini-window .grid .lock{top:7px;left:17px}
 .mini-window .grid.sheet:after{width:65px;height:20px}
 .mini-window .pawprint{left:auto;right:56px;bottom:18px;scale:.65}

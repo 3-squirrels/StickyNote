@@ -180,17 +180,34 @@ function Decal({sticker,active,select,adjust,scale}) {
 
 function List({note,patch}) {
   const list=useRef()
+  const nextFocus=useRef()
   const lines=note.text.split('\n')
-  function change(i,value) {
+  // Move the caret before the next keystroke, even when splitting a wrapped item.
+  useLayoutEffect(()=>{
+    if(!nextFocus.current)return
+    const {index,offset}=nextFocus.current
+    nextFocus.current=null
+    const field=list.current.querySelectorAll('textarea')[index]
+    field.setSelectionRange(offset,offset)
+    field.focus()
+  },[note.text])
+  function change(i,value,caret) {
     const checks=lines.map((_,j)=>!!note.checks[j])
-    const parts=value?.replace(/\r/g,'').split('\n')||[]
+    const parts=value?.split('\n')||[]
     const next=lines.slice()
     next.splice(i,1,...parts)
     checks.splice(i,1,...parts.map((_,k)=>k===0 && !!note.checks[i]))
+    if(parts.length!==1){
+      const index=Math.max(i+parts.length-1,0)
+      const offset=parts.length?caret-value.lastIndexOf('\n')-1:(i?next[index].length:0)
+      nextFocus.current={index,offset}
+    }
     patch({text:next.join('\n'),checks})
-    if(parts.length!==1) requestAnimationFrame(()=>{
-      list.current?.querySelectorAll('input')[Math.max(i+parts.length-1,0)]?.focus()
-    })
+  }
+  function insert(e,i,text) {
+    e.preventDefault()
+    const {selectionStart,selectionEnd}=e.currentTarget
+    change(i,lines[i].slice(0,selectionStart)+text+lines[i].slice(selectionEnd),selectionStart+text.length)
   }
   return <div ref={list} className="paper-list">
     {lines.map((t,i)=><div key={i} className={note.checks[i]?'crossed':''}>
@@ -198,19 +215,16 @@ function List({note,patch}) {
         onClick={()=>patch({checks:lines.map((_,j)=>j===i?!note.checks[j]:!!note.checks[j])})}>
         {note.checks[i]&&<Check size={25} weight="bold"/>}
       </button>
-      <input aria-label={'清单第 '+(i+1)+' 行'} value={t} placeholder="写点什么…" onChange={e=>change(i,e.target.value)}
+      <textarea rows={1} aria-label={'清单第 '+(i+1)+' 行'} value={t} placeholder="写点什么…"
+        onChange={e=>change(i,e.target.value,e.target.selectionStart)}
         onPaste={e=>{
-          const s=e.clipboardData.getData('text/plain')
-          if(s.includes('\n')){
-            e.preventDefault()
-            change(i,t.slice(0,e.target.selectionStart)+s+t.slice(e.target.selectionEnd))
-          }
+          const text=e.clipboardData.getData('text/plain').replace(/\r\n?/g,'\n')
+          if(text.includes('\n'))insert(e,i,text)
         }}
         onKeyDown={e=>{
           if(e.nativeEvent.isComposing) return
           if(e.key==='Enter'){
-            e.preventDefault()
-            change(i,t.slice(0,e.target.selectionStart)+'\n'+t.slice(e.target.selectionEnd))
+            insert(e,i,'\n')
           }else if(e.key==='Backspace' && !t && lines.length>1){
             e.preventDefault()
             change(i,null)
@@ -285,7 +299,7 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
   const [active,select]=useState(null)
   const [paper,previewPaper]=useState(null)
   const sheet=useRef()
-  const title=useRef()
+  const focusText=()=>sheet.current.querySelector('.paper-body,.paper-list textarea')?.focus()
   const kind=paper||n.style
   const selected=n.stickers.find(s=>s.id===active)
   const locked=n.locked
@@ -293,7 +307,7 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
   const close=useCallback(()=>{show(null);previewPaper(null)},[])
   const menu=type=>e=>{e.preventDefault();show({x:e.clientX,y:e.clientY,type,trigger:e.currentTarget})}
   useEffect(()=>{
-    if(focus) (sheet.current.querySelector('textarea,.paper-list input')||title.current)?.focus()
+    if(focus) focusText()
   },[focus])
   useEffect(()=>{
     if(!active) return
@@ -330,12 +344,17 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
     <div className={'writing'+(!n.title?' untitled':'')}>
       {n.image&&<Photo note={n} patch={patch} replace={photo}/>}
       {(!n.image||n.title)&&<div className="paper-heading">
-        <input aria-label="便签标题" ref={title} value={n.title} placeholder="标题" onChange={e=>patch({title:e.target.value})}
-          onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing)sheet.current.querySelector('textarea,.paper-list input')?.focus()}}/>
+        <textarea rows={1} aria-label="便签标题" value={n.title} placeholder="标题"
+          onChange={e=>patch({title:e.target.value.replace(/[\r\n]+/g,' ')})}
+          onKeyDown={e=>{
+            if(e.key!=='Enter'||e.nativeEvent.isComposing)return
+            e.preventDefault()
+            focusText()
+          }}/>
         {n.title&&<span aria-hidden>{n.title}</span>}
       </div>}
       {n.checks?<List note={n} patch={patch}/>:
-        <textarea aria-label="便签正文" spellCheck={false} value={n.text}
+        <textarea className="paper-body" rows={1} aria-label="便签正文" spellCheck={false} value={n.text}
           placeholder="写点什么…" onChange={e=>patch({text:e.target.value})}/>}
     </div>
     {n.stickers.map(s=><Decal key={s.id} sticker={s} active={active===s.id}
