@@ -126,10 +126,12 @@ async function exercise(BrowserWindow) {
   const bottomMini = { ...resized, y: area.y + area.height - resized.height }
   main.setBounds(bottomMini)
   assert.deepEqual(await js(main, 'stickyHost.popover(170)'), { height: resized.height })
-  assert.deepEqual(main.getBounds(), {
-    ...bottomMini, height: Math.min(area.height, resized.height + 170),
-    y: Math.max(area.y, bottomMini.y - 170)
-  })
+  const frame = main.getBounds()
+  const height = Math.min(area.height, resized.height + 170)
+  // Windows rounds a fractional physical pixel at the top of a bottom-aligned frame.
+  const fractional = process.platform === 'win32' && !Number.isInteger(height * primary.scaleFactor)
+  assert.ok(frame.height === height || (fractional && frame.height === height + 1))
+  assert.deepEqual(frame, { ...bottomMini, height: frame.height, y: area.y + area.height - frame.height })
   await js(main, 'stickyHost.popover(180)')
   assert.equal(main.getBounds().height, Math.min(area.height, resized.height + 180))
   assert.equal(await js(main, 'stickyHost.popover(-1)'), false)
@@ -238,7 +240,7 @@ async function exercise(BrowserWindow) {
     const { workArea: a } = display
     const width = process.platform === 'win32' ? 64 : 12
     assert.deepEqual(win.getBounds(), {
-      x: a.x + a.width - width, y: a.y + Math.round((a.height - height) / 2), width, height
+      x: a.x + a.width - width, y: a.y, width, height
     })
     if (process.platform === 'win32') {
       assert.deepEqual(clips.get(win), [{ x: width - 12, y: 0, width: 12, height }])
@@ -261,6 +263,7 @@ async function exercise(BrowserWindow) {
   if (process.platform === 'win32') assert.deepEqual(clips.get(bar), [])
   assert.ok(Math.abs(bar.getSize()[0] - 198) <= 1)
   assert.equal(bar.getBounds().x + bar.getSize()[0], area.x + area.width)
+  assert.equal(bar.getBounds().y, area.y)
   await js(bar, 'stickyHost.bookmark({open:"second"})')
   assert.deepEqual(await action(), { type: 'restore-note', id: 'second' })
   await js(bar, 'stickyHost.bookmark({expand:false})')

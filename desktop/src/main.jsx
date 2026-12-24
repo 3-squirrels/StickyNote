@@ -66,6 +66,8 @@ function App({data}) {
     if(p.archived)info('已收起，可在「全部便签」中找回',()=>patch(id,{archived:false}))
   }
   function restoreBookmark(id) {
+    // The first restored note shares the main window with the planner and settings.
+    if(!current.current.front){go(0);close()}
     patch(id,{hidden:null,archived:false})
     bring(id)
     setFocus(id)

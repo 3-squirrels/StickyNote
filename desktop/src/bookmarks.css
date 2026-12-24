@@ -1,6 +1,6 @@
-/* Keep the 12px hit area and 40px pitch in sync with bookmarkRect. */
+/* Keep the native 12px hit area and 40px pitch in sync with bookmarkRect. */
 .bookmarks-root{
-  position:fixed;top:50%;transform:translateY(-50%);z-index:120;
+  position:fixed;top:0;z-index:120;
   display:flex;flex-direction:column;align-items:flex-start;
   width:198px;max-height:100dvh;padding:4px 0;overflow:hidden auto;
   scrollbar-width:none;overscroll-behavior:contain;pointer-events:none;
@@ -10,12 +10,14 @@
 .bookmarks-root[data-side="left"]{left:0}
 .bookmarks-root[data-side="right"]{right:0;align-items:flex-end;--slide:calc(100% - 11px)}
 .bookmark-tab{
-  touch-action:none;cursor:grab;user-select:none;
+  touch-action:none;cursor:pointer;user-select:none;
   flex:none;display:flex;align-items:center;justify-content:flex-end;
   height:40px;width:12px;--inset:1px;padding-right:var(--inset);overflow:clip;pointer-events:auto;
   color:#392f26;font:16px/1.3 var(--note-font,maoken,var(--ui));
 }
 .bookmarks-root[data-side="right"] .bookmark-tab{justify-content:flex-start;padding:0 0 0 var(--inset)}
+/* Extend the target into the empty margin without exposing more paper. */
+.in-browser .bookmark-tab:not([data-peek]){width:24px;--inset:13px}
 .bookmark-tab[data-peek]{width:max-content;--inset:3px}
 .bookmark-tab:focus-visible{outline-offset:-2px;border-radius:7px}
 .bookmark-slip{

@@ -122,7 +122,7 @@ function bookmarkRect(side, area, count, expanded, y) {
   const width = Math.min(area.width, expanded ? 198 : 12)
   const height = Math.min(Math.floor(area.height * .9), count * 40 + 8)
   return { width, height, x: side === 'left' ? area.x : area.x + area.width - width,
-    y: clamp(y ?? area.y + (area.height - height) / 2, area.y, area.y + area.height - height) }
+    y: clamp(y ?? area.y, area.y, area.y + area.height - height) }
 }
 
 const mime = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp' }

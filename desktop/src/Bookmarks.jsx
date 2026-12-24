@@ -30,7 +30,8 @@ export default function Bookmarks({notes,side,onOpen,onExpand,onMove,position,on
   }
   function start(e) {
     if(e.button!==0||!e.isPrimary)return
-    const point=p=>({x:p.screenX||window.screenX+p.clientX,y:p.screenY||window.screenY+p.clientY})
+    const point=p=>p.screenX||p.screenY?{x:p.screenX,y:p.screenY}
+      :{x:window.screenX+p.clientX,y:window.screenY+p.clientY}
     const initial=point(e)
     const top=root.current.getBoundingClientRect().top
     const target=e.currentTarget
@@ -41,7 +42,8 @@ export default function Bookmarks({notes,side,onOpen,onExpand,onMove,position,on
     onMove?.({action:'start',...initial})
     const nextTop=p=>clamp(top+p.clientY-e.clientY,0,Math.max(0,innerHeight-root.current.offsetHeight))
     target.onpointermove=p=>{
-      if(Math.hypot(point(p).x-initial.x,point(p).y-initial.y)>4)drag.current.moved=true
+      // Only the vertical axis moves the rail. Sliding over the preview is still a click.
+      if(Math.abs(point(p).y-initial.y)>6)drag.current.moved=true
       if(!drag.current.moved)return
       suppressClick.current=true
       if(onMove)onMove({action:'change',...point(p)})
@@ -80,7 +82,7 @@ export default function Bookmarks({notes,side,onOpen,onExpand,onMove,position,on
       return <button key={note.id} type="button" className="bookmark-tab"
         data-paper={kind} data-peek={active===note.id?'':undefined}
         aria-label={'打开便签 · '+label}
-        title="单击取回，拖动调整侧边位置"
+        title="单击取回，上下拖动调整位置"
         onPointerDown={start}
         onPointerEnter={()=>enter(note.id)}
         onFocus={e=>{if(e.target.matches(':focus-visible'))enter(note.id)}}

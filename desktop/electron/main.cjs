@@ -469,7 +469,7 @@ function syncBookmarks(side) {
     const saved = positions['@bookmarks:' + side]
     const area = saved ? areaFor(saved) : positions[list[0].id] ? areaFor(positions[list[0].id]) : areaFor(anchor)
     const bar = spawn('bookmarks', side, payload, {
-      ...bookmarkFrame(bookmarkRect(side, area, list.length, false), side),
+      ...bookmarkFrame(bookmarkRect(side, area, list.length, false, saved?.y), side),
       movable: false, alwaysOnTop: true, focusable: false
     })
     const record = windows.get(bar.webContents)

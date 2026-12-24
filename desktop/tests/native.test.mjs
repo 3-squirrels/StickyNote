@@ -80,11 +80,14 @@ test('桌面便签优先分开摆放，取回时避开占用原位置的新便�
   assert.deepEqual(support.placeNote(area, placed, size, saved), saved)
 })
 
-test('多张书签沿工作区边缘集中排列，展开预览后右侧位置不变', () => {
+test('书签从工作区右上角向下排列，数量变化和展开预览时保持顶部位置', () => {
   const area = { x: -1440, y: 24, width: 1440, height: 900 }
   for (const expanded of [false, true]) {
     const right = support.bookmarkRect('right',area,3,expanded)
     assert.equal(right.x+right.width, 0)
+    assert.equal(right.y,area.y)
+    assert.equal(support.bookmarkRect('right',area,1,expanded).y,area.y)
+    assert.equal(support.bookmarkRect('left',area,48,expanded).y,area.y)
     assert.equal(right.height,128)
     assert.equal(right.width, expanded ? 198 : 12)
     assert.equal(support.bookmarkRect('left',area,48,expanded).height,810)

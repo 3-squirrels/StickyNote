@@ -49,7 +49,7 @@ function fitCard(rect) {
 
 // In the browser all notes share a viewport. In Electron each has a native window.
 export function BrowserDesk({notes,level,bring,...props}) {
-  const slots=useRef(new Map())
+  const slots=useRef(null)
   const [,refresh]=useState(0)
   useEffect(()=>{
     const resized=()=>refresh(r=>r+1)
@@ -58,39 +58,45 @@ export function BrowserDesk({notes,level,bring,...props}) {
   },[])
   const positions=new Map()
   const placed=[]
+  const arriving=note=>slots.current&&!slots.current.has(note.id)
+  // Respect manually placed windows on load. Only returning notes yield their spot.
   for(const note of notes){
-    const saved=note.browserRect
-    if(saved)positions.set(note.id,fitCard(saved))
+    if(note.browserRect&&!arriving(note))positions.set(note.id,fitCard(note.browserRect))
   }
-  for(const cached of [n=>slots.current.get(n.id),n=>n.autoRect]){
-    for(const note of notes){
-      const saved=cached(note)
-      if(!saved||positions.has(note.id))continue
-      const rect=fitCard(saved)
-      if(![...positions.values()].some(r=>Math.abs(r.left-rect.left)<32&&Math.abs(r.top-rect.top)<32))positions.set(note.id,rect)
+  const occupied=rect=>[...positions.values()].some(r=>Math.abs(r.left-rect.left)<32&&Math.abs(r.top-rect.top)<32)
+  for(const note of [...notes.filter(n=>!arriving(n)),...notes.filter(arriving)]){
+    if(positions.has(note.id))continue
+    const saved=note.browserRect||note.autoRect
+    if(saved&&!occupied(fitCard(saved))){
+      positions.set(note.id,fitCard(saved))
+      continue
     }
+    const cached=slots.current?.get(note.id)
+    if(cached&&!occupied(fitCard(cached)))positions.set(note.id,fitCard(cached))
   }
   for(const note of notes){
     if(!positions.has(note.id)){
       const arranged=[...positions.values()]
-      const {width,height}=dimensions
-      const center={left:(innerWidth-width)/2,top:(innerHeight-height)/2,...dimensions}
+      const {width,height}=note.browserRect||note.autoRect||dimensions
+      const center={left:(innerWidth-width)/2,top:(innerHeight-height)/2,width,height}
       const candidates=[center]
       for(const r of arranged) {
-        candidates.push({...dimensions,left:r.left+r.width,top:r.top},{...dimensions,left:r.left-width,top:r.top},
-          {...dimensions,left:r.left,top:r.top+r.height},{...dimensions,left:r.left,top:r.top-height})
+        candidates.push({width,height,left:r.left+r.width,top:r.top},{width,height,left:r.left-width,top:r.top},
+          {width,height,left:r.left,top:r.top+r.height},{width,height,left:r.left,top:r.top-height})
       }
+      for(const left of [0,innerWidth-width])for(const top of [0,innerHeight-height])candidates.push({width,height,left,top})
       const overlap=r=>arranged.reduce((total,b)=>total+
         Math.max(0,Math.min(r.left+r.width,b.left+b.width)-Math.max(r.left,b.left))*
         Math.max(0,Math.min(r.top+r.height,b.top+b.height)-Math.max(r.top,b.top)),0)
-      const rect=candidates.map(fitCard).sort((a,b)=>overlap(a)-overlap(b))[0]
-      if(!note.autoRect||note.autoRect.left!==rect.left||note.autoRect.top!==rect.top)placed.push([note.id,rect])
+      const options=candidates.map(fitCard).sort((a,b)=>overlap(a)-overlap(b))
+      const rect=options.find(r=>!occupied(r))||options[0]
+      if(!note.autoRect||arriving(note))placed.push([note.id,note.browserRect?{browserRect:rect}:{autoRect:rect}])
       positions.set(note.id,rect)
     }
   }
   useEffect(()=>{
     slots.current=positions
-    for(const [id,autoRect] of placed)props.patch(id,{autoRect})
+    for(const [id,patch] of placed)props.patch(id,patch)
   })
   return notes.map((note,i)=>
     <Mini {...props} key={note.id} note={note} bounds={positions.get(note.id)}
@@ -167,7 +173,9 @@ export function Mini({note,create,patch,settings,go,open,focus,bounds,zIndex,rai
       const result=rect(p)
       const hidden=resize?note.hidden:
         result.left<=8?'left':result.left+result.width>=innerWidth-8?'right':result.top<=8?'top':null
-      patch(note.id,{hidden,browserRect:result})
+      // Side bookmarks return to the desk position before docking. The top dock follows x.
+      const sideDock=!resize&&(hidden==='left'||hidden==='right')
+      patch(note.id,{hidden,browserRect:sideDock?bounds:result})
     }
   }
   return <div className={'mini-window'+(host?' native':'')+(menu?' has-menu':'')}
