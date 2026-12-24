@@ -4,6 +4,59 @@ const { chromium } = require('playwright-core')
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true })
 
+async function checkCorners(card) {
+  const layout = await card.evaluate(sheet => {
+    const box = el => el.getBoundingClientRect()
+    const paper = box(sheet)
+    const add = box(sheet.querySelector('.mini-top [aria-label="新建便签"]'))
+    const actions = [...sheet.querySelectorAll('.mini-top .note-window-actions button')]
+    const obstacles = [...sheet.querySelectorAll('.mini-date, .lock .fastener'), ...actions]
+    const buttons = [...sheet.querySelectorAll('button')]
+    const bottomLeft = buttons.filter(el => {
+      const r = box(el)
+      return r.left >= paper.left && r.left < paper.left + paper.width / 3 &&
+        r.bottom <= paper.bottom && r.top > paper.bottom - paper.height / 4
+    })
+    const blocked = actions.filter(el => {
+      const r = box(el)
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      if (!el.contains(hit) || r.left < paper.left || r.right > add.left ||
+        r.top < paper.top || r.bottom > paper.top + paper.height / 4) return true
+      return obstacles.some(other => {
+        const o = box(other)
+        return el !== other && r.right > o.left && r.left < o.right && r.bottom > o.top && r.top < o.bottom
+      })
+    }).map(el => sheet.className + ' ' + el.getAttribute('aria-label'))
+    return {
+      bottomLeft: bottomLeft.map(el => el.getAttribute('aria-label')),
+      count: actions.length, blocked,
+      right: actions.some(el => box(el).right > paper.left + paper.width * 2 / 3)
+    }
+  })
+  assert.deepEqual(layout, { bottomLeft: ['飘雪'], count: 3, blocked: [], right: true })
+}
+
+async function switchPaper(page, card) {
+  const { papers } = await import('../src/model.js')
+  await card.hover()
+  await button(card, '样式').click()
+  const popup = page.locator('.paper-pop[data-popup="style"]')
+  await popup.waitFor()
+  assert.equal(await popup.getByRole('button', { name: /^(应用|取消)$/ }).count(), 0)
+  const styles = Object.keys(papers).filter(key => key !== 'butter')
+  for (const style of [...styles, 'butter']) {
+    const swatch = button(popup, papers[style])
+    await swatch.click()
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem('sticky-v1')).notes[0].style === key, style)
+    assert.equal(await swatch.getAttribute('aria-pressed'), 'true')
+    assert.equal(await popup.locator('.swatch[aria-pressed="true"]').count(), 1)
+    assert.ok(await card.evaluate((sheet, key) => sheet.classList.contains(key), style), papers[style])
+    await checkCorners(card)
+  }
+  await button(popup, '关闭').click()
+  await popup.waitFor({ state: 'detached' })
+}
+
 async function toggleSnow(card, enabled) {
   await card.hover()
   const toggle = card.locator('button.snow-toggle')
@@ -13,9 +66,30 @@ async function toggleSnow(card, enabled) {
   if (enabled) {
     await card.locator('.snow-cap').waitFor()
     await card.locator('.snow-fall').waitFor({ state: 'attached' })
+    await checkCorners(card)
   } else {
     await card.locator('.note-snow, .snow-fall, .snow-cap').first().waitFor({ state: 'detached' })
   }
+}
+
+async function layerScarf(page, card, scarf) {
+  // Drag the front band down to Santa. His face should remain accessible in the opening.
+  const point = (svg, y) => svg.evaluate((el, y) => {
+    const p = new DOMPoint(56, y).matrixTransform(el.getScreenCTM())
+    return { x: p.x, y: p.y, hit: document.elementFromPoint(p.x, p.y)?.closest('.decal')?.dataset.type }
+  }, y)
+  const from = await point(scarf, 51)
+  assert.equal(from.hit, 'santa-scarf')
+  const to = await point(card.locator('[data-type="santa"] > svg'), 87)
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(to.x, to.y, { steps: 6 })
+  await page.mouse.up()
+  const opening = await point(scarf, 26)
+  assert.equal(opening.hit, 'santa')
+  await page.mouse.click(opening.x, opening.y)
+  await card.locator('.decal.editing[data-type="santa"]').waitFor()
+  assert.equal((await point(card.locator('[data-type="santa-scarf"] svg'), 51)).hit, 'santa-scarf')
 }
 
 async function stickers(page, card) {
@@ -26,12 +100,18 @@ async function stickers(page, card) {
   for (const item of group.items) {
     await card.hover()
     await button(card, '贴纸').click()
+    if (item.id === 'santa') {
+      await button(page.locator('.sticker-groups'), '锅小酥').click()
+      assert.equal(await page.locator('.paper-pop .pop-title').innerText(), '贴纸')
+      assert.equal(await page.locator('.choose-sticker[data-group="guo"] button').count(), 6)
+    }
     await button(page.locator('.sticker-groups'), '圣诞节').click()
     const grid = page.locator('.choose-sticker[data-group="christmas"]')
     await button(grid, item.label).click()
     const art = card.locator('.decal.editing').getByRole('img', { name: item.label, exact: true })
     await art.waitFor()
     assert.ok(await art.evaluate(svg => svg.getBBox().width > 0), '贴纸缺少图案 ' + item.label)
+    if (item.id === 'santa-scarf') await layerScarf(page, card, art)
     await button(card, '完成').click()
   }
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('sticky-v1')).notes[0].stickers.length === 6)
@@ -69,6 +149,7 @@ async function exercise(page) {
   await large.waitFor()
   assert.equal(await page.locator('.note-snow').count(), 0)
   await toggleSnow(small, true)
+  await switchPaper(page, small)
   assert.equal(await large.locator('.note-snow').count(), 0)
   // Snow must not intercept normal input or affect the other sheet.
   await small.locator('.paper-body').click()
@@ -120,7 +201,7 @@ async function run() {
     })
     await page.goto('http://127.0.0.1:' + server.httpServer.address().port)
     await exercise(page)
-    console.log('独立飘雪、清除积雪、圣诞贴纸、圣诞老人提醒和重新加载测试通过')
+    console.log('便签按钮位置、纸张即时保存、独立飘雪、清除积雪、圣诞贴纸、圣诞老人提醒和重新加载测试通过')
   } finally {
     await browser?.close()
     await server.close()

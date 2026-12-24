@@ -34,24 +34,23 @@ export function ChristmasHat() {
 }
 
 export function Scarf() {
-  const back='M12 32C15 13 79 7 96 23C105 34 96 55 87 61C62 73 22 67 13 50Q8 44 12 32Z'
-  const left='M46 47Q53 69 26 93L9 77Q34 67 27 48Z'
-  const tail='M56 32C76 43 55 69 87 82L71 100C43 90 43 62 42 45Z'
-  return <g stroke={ink} strokeWidth="2.5">
-    <Cut paths={[back,left,tail]}/>
+  // The die-cut follows the front of the scarf, leaving the neck completely open.
+  const band='M10 23C26 48 82 48 99 21Q104 16 104 26L103 40C99 65 25 75 9 43Q5 34 7 24Q8 20 10 23Z'
+  const left='M53 54Q49 67 29 78L42 93Q65 84 71 56Z'
+  const tail='M57 55Q55 83 79 100L96 86Q78 72 79 50Z'
+  return <g stroke={ink} strokeWidth="2.3">
+    <Cut paths={[band,left,tail]}/>
     <path d={left} fill={darkRed}/>
-    <path d="M18 72L34 82L38 75L25 66Z" fill={cream} stroke="none"/>
-    <path d={back} fill={red}/>
-    <path fill="#8f2931" d="M15 34C16 18 68 11 91 24C84 36 37 49 15 34Z"/>
-    <path stroke="none" fill={darkRed} d="M13 40C20 52 72 59 97 31L89 57C76 70 23 67 15 49Z"/>
+    <path d="M35 76L41 72L52 85L46 89Z" fill={cream} stroke="none"/>
     <path fill={red} d={tail}/>
-    <path fill={cream} stroke="none" d="M51 75L65 65L69 72L54 82ZM59 88L73 76L78 79L64 93Z"/>
-    <path fill="none" d="M12 80L8 84M16 84L12 89M21 88L17 93M26 92L23 98M70 99L68 104M75 96L75 102M80 91L83 98M85 86L90 91"/>
-    <path d="M12 31C27 43 65 39 96 23Q105 35 94 47C72 64 27 67 14 52Q8 45 12 31Z" fill={red}/>
-    <path fill="none" stroke={cream} strokeWidth="6" d="M24 39Q21 47 24 57M82 32Q86 37 84 51"/>
-    <path fill="none" stroke="#ff9885" strokeWidth="2.8" d="M34 42Q55 44 72 37"/>
-    <path stroke="none" fill={cream} d="M38 47l4 4-4 4-4-4ZM66 43l4 4-4 4-4-4Z"/>
-    <path fill="none" stroke={gold} strokeWidth="2.6" d="M47 46L56 54M47 54L56 46M51 44L52 56"/>
+    <path fill={cream} stroke="none" d="M61 74L80 66L82 72L64 80ZM69 88L86 78L91 83L74 94Z"/>
+    <path fill="none" d="M30 79L25 82M34 84L30 88M39 89L36 94M43 93L42 98M79 100L81 105M84 96L87 101M89 92L93 97M94 88L99 91"/>
+    <path d={band} fill={red}/>
+    <path stroke="none" fill={darkRed} d="M9 37C24 65 91 58 102 32L102 40C97 65 24 71 10 42Z"/>
+    <path fill="none" stroke={cream} strokeWidth="6" d="M25 39Q22 45 24 51M88 36Q90 42 88 50"/>
+    <path fill="none" stroke="#ff9885" strokeWidth="2.5" d="M34 42Q50 46 66 43"/>
+    <path stroke="none" fill={cream} d="M39 46l4 4-4 4-4-4ZM72 45l4 4-4 4-4-4Z"/>
+    <path fill="none" stroke={gold} strokeWidth="2.6" d="M50 48L60 55M50 55L60 48M55 46V57"/>
   </g>
 }
 

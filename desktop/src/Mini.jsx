@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {ArrowLeft, BookOpenText, CalendarDots, DotsSix, DotsThree, ArrowsOutSimple, GearSix,
-  Archive, MagnifyingGlass, Plus, Trash, X} from '@phosphor-icons/react'
+  Archive, MagnifyingGlass, Plus, PushPin, SidebarSimple, Trash, X} from '@phosphor-icons/react'
 import {Paper,Icon,host} from './Paper'
 import {clamp} from './model'
 import {edgeHeight,topEdges} from './topEdges.mjs'
@@ -12,10 +12,14 @@ function Today({show}) {
     const timer=setInterval(()=>setDate(new Date()),60000)
     return ()=>clearInterval(timer)
   },[])
-  return <button className="mini-date" title="每日计划" onClick={show}>
-    <CalendarDots size={15} weight="bold"/>
-    {date.getMonth()+1}月{date.getDate()}日  周{'日一二三四五六'[date.getDay()]}
-  </button>
+  const day = date.getMonth()+1+'月'+date.getDate()+'日'
+  const weekday = '周'+'日一二三四五六'[date.getDay()]
+  return <div className="mini-date-slot">
+    <button className="mini-date" title="每日计划" aria-label={day+' '+weekday+' 每日计划'} onClick={show}>
+      <CalendarDots size={15} weight="bold"/>
+      {day}<span>{weekday}</span>
+    </button>
+  </div>
 }
 
 function MiniMenu({close,go,open,archive}) {
@@ -196,6 +200,16 @@ export function Mini({note,create,patch,settings,go,open,focus,bounds,zIndex,rai
       focus={focus===note.id} mini={{open,go}}>
       <div className="mini-top">
         <Today show={()=>go(1)}/>
+        <div className="note-window-actions" role="group" aria-label="便签窗口操作">
+          <Icon name={note.top?'取消桌面置顶':'在电脑桌面置顶'} icon={PushPin}
+            weight="regular" active={!!note.top} aria-pressed={!!note.top} onClick={()=>patch(note.id,{top:!note.top})}/>
+          <Icon name="收至右侧" icon={SidebarSimple} data-dock="right"
+            onClick={()=>patch(note.id,{hidden:'right',archived:false})}/>
+          <Icon name={note.hidden==='top'?'取消顶部自动隐藏':'收至顶部并自动隐藏'} icon={SidebarSimple}
+            weight="regular" data-dock="top"
+            active={note.hidden==='top'} aria-pressed={note.hidden==='top'}
+            onClick={()=>patch(note.id,{hidden:note.hidden==='top'?null:'top',archived:false})}/>
+        </div>
         <Icon icon={Plus} name="新建便签" onClick={()=>create()}/>
         <Icon icon={DotsThree} name="打开菜单" onClick={()=>show(true)}/>
         {host&&<Icon icon={X} name={host.role==='note'?'收起便签':'关闭窗口'} onClick={()=>host.window('close')}/>}

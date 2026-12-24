@@ -94,7 +94,10 @@
 .photo-size:hover{background:var(--accent)}
 @media(hover:none){.photo-size{opacity:1}}
 .decal{position:absolute;aspect-ratio:1;padding:0;cursor:grab;touch-action:none}
-.decal.editing{outline:1.5px dashed #54433295;outline-offset:2px;border-radius:9px;z-index:3}
+.decal.editing{outline:1.5px dashed #54433295;outline-offset:2px;border-radius:9px;z-index:2}
+/* Keep the scarf in front, but let the exposed face underneath be dragged. */
+.decal[data-type="santa-scarf"]{z-index:3;pointer-events:none}
+.decal[data-type="santa-scarf"] path{pointer-events:visiblePainted}
 .decal-handle{position:absolute;z-index:5;transform:translate(-50%,-50%);display:grid;place-items:center;width:22px;height:22px;border-radius:50%;color:var(--ink);background:var(--paper-white);box-shadow:0 0 0 1px #48342020,0 2px 5px #48342026;touch-action:none;cursor:grab}
 .decal-handle svg{pointer-events:none}
 .decal-handle:is(:hover,:active,:focus-visible){background:var(--accent)}
@@ -103,15 +106,6 @@
 .tools .ico,.sticker-edit .ico{width:34px;height:31px}
 .sheet .tools .ico.note-type{width:44px;gap:2px;font:600 12px/1 var(--ui);font-variant-numeric:tabular-nums}
 .mini-window .sheet.compact .tools .ico:not(.note-type){width:26px}
-.note-window-actions{position:absolute;left:7px;bottom:3px;z-index:4;display:flex;gap:2px;cursor:default;color:rgba(61,50,24,.72);-webkit-app-region:no-drag}
-.note-window-actions .ico{width:25px;height:24px;border-radius:7px;color:inherit}
-.note-window-actions .ico svg{width:16px;height:16px}
-.note-window-actions [data-dock="right"] svg{transform:scaleX(-1)}
-.note-window-actions [data-dock="top"] svg{transform:rotate(90deg)}
-.note-window-actions .ico.on{background:var(--line-soft);color:inherit}
-.note-window-actions .ico:hover{background:var(--line-soft);color:var(--ink)}
-.note-window-actions .ico:focus-visible{outline:1px solid currentColor;outline-offset:1px}
-.mini-window .sheet:is(.ticket,.paw) .note-window-actions{bottom:8px}
 .note-typography>div{display:flex;align-items:center;gap:7px;margin-top:9px}
 .note-font-trigger{flex:1;display:flex;align-items:center;justify-content:space-between;gap:5px;height:34px;padding:0 10px;border-radius:10px;border:1px solid #493a2c21;background:var(--paper-white);font-size:13px}
 .note-font-trigger svg{color:var(--muted)}
@@ -134,7 +128,6 @@
 .paper-pop[data-popup="stickers"]{display:flex;flex-direction:column;padding:10px 12px 12px;gap:8px;overflow:hidden}
 .paper-pop[data-popup="stickers"] .pop-title{padding-left:5px}
 .paper-pop[data-popup="stickers"] .ico{margin-left:auto;width:28px;height:28px}
-.sticker-name{font-size:11px;color:#954508;background:#fff0d1;border-radius:10px;padding:2px 7px}
 .sticker-groups{display:grid;grid-template-columns:1fr 1fr .8fr 1fr 1.23fr;background:#efeae6;border-radius:11px;padding:3px}
 .sticker-groups button{border-radius:8px;font-size:12px;height:26px;color:#625950;white-space:nowrap}
 .sticker-groups button:hover{background:#ffffff80}
@@ -154,7 +147,7 @@
   .choose-sticker button:hover .doodle-sticker{transform:translateY(-2px) rotate(-5deg) scale(1.05)}
 }
 .choose-paper{display:flex;flex-wrap:wrap;gap:14px 5px;padding-top:20px}
-.choose-paper>div{width:60px;text-align:center;font-size:14px}
+.choose-paper>label{width:60px;text-align:center;font-size:14px;cursor:pointer}
 .choose-paper small{display:block;margin-top:9px}
 .swatch{--line:10px;display:inline-block;width:39px;height:37px;border-radius:2px;box-shadow:0 1px 4px #31291b25;transition:transform .18s;vertical-align:middle;padding:0}
 .swatch:hover {transform:translateY(-5px) rotate(-5deg)}

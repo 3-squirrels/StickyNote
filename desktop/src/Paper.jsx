@@ -1,7 +1,7 @@
 import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {createPortal} from 'react-dom'
 import {BookOpenText, GearSix, SlidersHorizontal, ArrowCounterClockwise, ArrowsOutSimple, Check, DotsThree, ImageSquare, ListChecks,
-  LockKey, Minus, Monitor, Palette, Plus, PushPin, SidebarSimple, Smiley, Snowflake, Trash, X, TextT} from '@phosphor-icons/react'
+  LockKey, Minus, Monitor, Palette, Plus, SidebarSimple, Smiley, Snowflake, Trash, X, TextT} from '@phosphor-icons/react'
 import {Sticker} from './Doodles'
 import {stickerGroups} from './stickers'
 import Snow from './Snow'
@@ -26,7 +26,7 @@ export function Decoration({kind}) {
 }
 export function Swatch({kind,onClick,selected=false}) {
   return <button className={'swatch '+kind+(selected?' chosen':'')} onClick={onClick}
-    aria-label={papers[kind]} title={papers[kind]}>
+    aria-label={papers[kind]} aria-pressed={selected} title={papers[kind]}>
     <span className="surface"/><Decoration kind={kind}/>
   </button>
 }
@@ -175,7 +175,7 @@ function Decal({sticker,active,select,adjust,scale}) {
     </button>
   }
   return <>
-    <button type="button" className={'decal'+(active?' editing':'')} aria-label="调整贴纸"
+    <button type="button" className={'decal'+(active?' editing':'')} data-type={type} aria-label="调整贴纸"
       style={{left:x+'%',top:y+'%',width,transform:'translate(-50%,-50%) rotate('+angle+'deg)'}}
       onPointerDown={e=>start('move',e)} onClick={()=>select(id)}><Sticker type={type}/></button>
     {active&&<>{handle('angle')}{handle('size')}</>}
@@ -317,14 +317,13 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
   const [popup,show]=useState(null)
   const [active,select]=useState(null)
   const [group,choose]=useState(stickerGroups[0])
-  const [paper,previewPaper]=useState(null)
   const sheet=useRef()
   const focusText=()=>sheet.current.querySelector('.paper-body,.paper-list textarea')?.focus()
-  const kind=paper||n.style
+  const kind=n.style
   const selected=n.stickers.find(s=>s.id===active)
   const locked=n.locked
   const toggleLock=()=>patch({locked:!locked})
-  const close=useCallback(()=>{show(null);previewPaper(null)},[])
+  const close=useCallback(()=>show(null),[])
   const menu=type=>e=>{e.preventDefault();show({x:e.clientX,y:e.clientY,type,trigger:e.currentTarget})}
   useEffect(()=>{
     if(focus) focusText()
@@ -387,20 +386,10 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
       <Icon name="移除贴纸" icon={Trash} onClick={()=>{patch({stickers:n.stickers.filter(s=>s.id!==active)});select(null)}}/>
       <Icon name="完成" icon={Check} onClick={()=>select(null)}/>
     </div>}
-    {mini&&<div className="note-window-actions" role="group" aria-label="便签窗口操作">
-      <button type="button" className="ico snow-toggle" aria-label="飘雪" aria-pressed={n.snow===true}
-        title={n.snow?'关闭飘雪并清除积雪':'开启飘雪和积雪'} onClick={()=>action({snow:n.snow!==true})}>
-        <Snowflake weight="bold" aria-hidden/>
-      </button>
-      <Icon name={n.top?'取消桌面置顶':'在电脑桌面置顶'} icon={PushPin}
-        weight="regular" active={!!n.top} aria-pressed={!!n.top} onClick={()=>action({top:!n.top})}/>
-      <Icon name="收至右侧" icon={SidebarSimple} data-dock="right"
-        onClick={()=>action({hidden:'right',archived:false})}/>
-      <Icon name={n.hidden==='top'?'取消顶部自动隐藏':'收至顶部并自动隐藏'} icon={SidebarSimple}
-        weight="regular" data-dock="top"
-        active={n.hidden==='top'} aria-pressed={n.hidden==='top'}
-        onClick={()=>action({hidden:n.hidden==='top'?null:'top',archived:false})}/>
-    </div>}
+    {mini&&<button type="button" className="ico snow-toggle" aria-label="飘雪" aria-pressed={n.snow===true}
+      title={n.snow?'关闭飘雪并清除积雪':'开启飘雪和积雪'} onClick={()=>action({snow:n.snow!==true})}>
+      <Snowflake weight="bold" aria-hidden/>
+    </button>}
     {!selected&&<div className="tools frost">
       <Icon name="样式" icon={Palette} onClick={menu('style')}/>
       <button className="ico note-type" title="字体和字号" aria-label="字体和字号" aria-expanded={popup?.type==='font'}
@@ -416,13 +405,12 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
     </div>}
     {popup&&<Popup anchor={popup} close={close}>
       <div className="pop-title"><strong>{{style:'便签样式',stickers:'贴纸',more:'便签操作',font:'字体和字号'}[popup.type]}</strong>
-        {popup.type==='stickers'&&group.id==='guo'&&<span className="sticker-name">锅小酥</span>}
         <Icon icon={X} name="关闭" onClick={close}/></div>
-      {popup.type==='style'&&<>
-        <div className="choose-paper">{Object.entries(papers).map(([k,v])=><div key={k}>
-          <Swatch kind={k} selected={kind===k} onClick={()=>previewPaper(k)}/><small>{v}</small></div>)}</div>
-        <div className="actions"><button className="soft" onClick={close}>取消</button><button className="primary" onClick={()=>action({style:kind})}>应用</button></div>
-      </>}
+      {popup.type==='style'&&<div className="choose-paper">
+        {Object.entries(papers).map(([k,v])=><label key={k}>
+          <Swatch kind={k} selected={kind===k} onClick={()=>patch({style:k})}/><small>{v}</small>
+        </label>)}
+      </div>}
       {popup.type==='stickers'&&<StickerPicker group={group} choose={choose} add={type=>{
         const a=placeSticker(type,n.stickers)
         action({stickers:[...n.stickers,a]});select(a.id)

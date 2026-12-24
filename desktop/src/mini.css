@@ -66,15 +66,41 @@
 .mini-window .grid .lock{top:7px;left:17px}
 .mini-window .grid.sheet:after{width:65px;height:20px}
 .mini-window .pawprint{left:auto;right:56px;bottom:18px;scale:.65}
-.mini-top{position:absolute;display:flex;align-items:center;color:rgba(61,50,24,.72);font:12px/1.4 var(--ui);user-select:none}
-.mini-top{top:8px;left:16px;right:9px}
+.mini-top{position:absolute;top:8px;left:16px;right:9px;z-index:4;display:flex;align-items:center;color:rgba(61,50,24,.72);font:12px/1.4 var(--ui);user-select:none;pointer-events:none}
+.mini-top button{pointer-events:auto}
+/* Stickers can move under the controls when the window is resized. */
+.sheet:has(>.decal) .mini-top{filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 2px #fff)}
+.sheet:has(>.decal) .mini-top button:is(:hover,:focus-visible){background:#fffdf5ef;color:var(--ink);border-radius:7px}
 .mini-window .ruled .mini-top{left:48px}
 .mini-window .grid .mini-top{left:38px}
 .mini-window .paw .mini-top,.mini-window .ticket .mini-top{top:12px}
-.mini-top .ico{width:25px;height:24px;border-radius:7px}
+.mini-top .ico{width:clamp(21px,9cqw,25px);height:24px;border-radius:7px}
 .mini-top .ico svg{width:16px;height:16px;stroke-width:2px}
-.mini-date{display:inline-flex;align-items:center;padding:3px;gap:5px;white-space:nowrap;margin-right:auto;font-size:11.5px}
+.note-window-actions{display:flex}
+.note-window-actions [data-dock="right"] svg{transform:scaleX(-1)}
+.note-window-actions [data-dock="top"] svg{transform:rotate(90deg)}
+.note-window-actions .ico.on{background:var(--line-soft);color:inherit}
+.note-window-actions .ico:hover{color:var(--ink)}
+.mini-date-slot{flex:1;container:date-slot / inline-size}
+.mini-date{display:flex;align-items:center;padding:3px;gap:5px;white-space:nowrap;font-size:11.5px}
 .mini-date:hover{color:#171511}
+@container date-slot (width < 108px){
+  .mini-date span{display:none}
+}
+@container date-slot (width < 80px){
+  .mini-date svg{display:none}
+  .mini-date{padding-inline:0;font-size:11px}
+}
+/* Leave room for the centre fastener, including the native close button. */
+@container note (width < 430px){
+  .mini-window .sheet:is(.butter,.glass,.paw,.tape) .mini-top{top:18px}
+  .mini-window .sheet:is(.butter,.glass,.paw,.tape,.ticket){padding-top:44px}
+  .mini-window :is(.butter,.glass) .lock{top:-6px}
+  .mini-window .tape .lock{top:-7px}
+  .mini-window .paw .lock>.fastener{scale:.66}
+  .mini-window .ticket .mini-top{top:21px}
+  .mini-window .sheet.ticket{padding-top:47px}
+}
 .mini-window .sheet.compact .tools,.mini-window .sticker-edit {bottom:-43px;height:36px;gap:3px;padding:3px 6px;background:#fffefbf5;box-shadow:0 2px 5px #31261e0e,0 1px 1px #30251d10}
 .mini-window .tools .ico,.mini-window .sticker-edit .ico{height:28px;width:29px;border-radius:8px}
 .mini-window .tools svg,.mini-window .sticker-edit svg{width:17px;height:17px}
@@ -102,7 +128,6 @@
  .paper-pop .choose-paper{gap:10px 4px;padding-top:10px}
  .paper-pop .choose-sticker{padding-top:2px;row-gap:1px}
  .paper-pop .pop-title .ico{width:26px;height:26px}
- .paper-pop .actions{margin-top:10px}
  .panel-bar button:not(.ico){padding:0 6px}
 }
 @media(hover:none){.mini-window .sheet.compact .tools{opacity:1;pointer-events:auto;transform:translate(-50%,0)}}

@@ -12,7 +12,7 @@ export const stickerGroups = [
     ['santa','圣诞老人'], ['santa-hat','圣诞帽'], ['santa-scarf','圣诞围巾'],
     ['apple','平安苹果'], ['gift','圣诞礼物'], ['christmas-tree','圣诞树']
   ]),
-  group('guo','锅包肉',[
+  group('guo','锅小酥',[
     ['guo-wave','打招呼',0], ['guo-love','抱抱你',1], ['guo-nap','打个盹',2],
     ['guo-angry','气炸了',3], ['guo-cry','泪汪汪',4], ['guo-party','叠叠乐',5]
   ]),

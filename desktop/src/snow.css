@@ -36,9 +36,8 @@
   .snow-particle{top:var(--rest);opacity:.74}
   .snow-particle:nth-child(even){display:none}
 }
-.note-window-actions .snow-toggle[aria-pressed=true]{color:#b42d38;background:#fffdf4;box-shadow:0 1px 3px #60402930}
-.note-window-actions .snow-toggle[aria-pressed=true]:hover{color:#952532;background:#fff}
-@container note (width < 312px) {
-  .sheet .note-window-actions{gap:0;left:5px}
-  .sheet .note-window-actions .ico{width:24px}
-}
+.sheet .snow-toggle{position:absolute;left:7px;bottom:3px;z-index:4;width:25px;height:24px;border-radius:7px;color:rgba(61,50,24,.72)}
+.sheet:is(.ticket,.paw) .snow-toggle{bottom:8px}
+.snow-toggle svg{width:16px;height:16px}
+.snow-toggle[aria-pressed=true]{color:#b42d38;background:#fffdf4;box-shadow:0 1px 3px #60402930}
+.snow-toggle[aria-pressed=true]:hover{color:#952532;background:#fff}
