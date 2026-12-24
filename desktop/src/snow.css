@@ -7,7 +7,7 @@
 :is(.paw,.glass) .snow-cap{left:9px;width:calc(100% - 18px)}
 .ticket .snow-cap{top:-10px}
 .snow-particle{display:block;position:absolute;top:0;height:100%;color:white;pointer-events:none}
-.snow-particle>svg{display:block;filter:drop-shadow(0 .5px .65px #705e4c69)}
+.snow-particle>svg{display:block;filter:drop-shadow(0 .6px .85px #705e4c80)}
 .snow-particle>i{display:block;width:100%;aspect-ratio:1;border-radius:50%;background:#fff;box-shadow:0 0 3px 1px #fff9,0 1px 2px #77675b42}
 .snow-particle:nth-child(n+23){display:none}
 @container note (width > 420px) {

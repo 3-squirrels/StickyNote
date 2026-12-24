@@ -66,6 +66,8 @@ async function toggleSnow(card, enabled) {
   if (enabled) {
     await card.locator('.snow-cap').waitFor()
     await card.locator('.snow-fall').waitFor({ state: 'attached' })
+    const sizes = await card.locator('.snow-particle:visible > svg').evaluateAll(flakes => flakes.map(f => f.clientWidth))
+    assert.ok(new Set(sizes).size >= 3 && Math.max(...sizes) >= 2 * Math.min(...sizes), '雪花应有明显的大小变化')
     await checkCorners(card)
   } else {
     await card.locator('.note-snow, .snow-fall, .snow-cap').first().waitFor({ state: 'detached' })

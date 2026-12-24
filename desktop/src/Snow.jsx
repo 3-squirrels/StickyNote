@@ -19,21 +19,30 @@ function SnowCap() {
   </svg>
 }
 
+// Spread the larger crystals apart even on small sheets showing only the first six.
+const crystals = [
+  {left:9, size:15}, {left:69, size:27}, {left:39, size:19},
+  {left:89, size:13}, {left:23, size:30}, {left:55, size:22},
+  {left:79, size:18}, {left:32, size:25}
+]
+
 // Negative delays make the first frame snowy. Keep the same flakes through
 // edits and resizes; each strip travels the actual height of its own note.
 function flakes() {
   const offset = Math.random()
-  return Array.from({length:32},(_,i)=>{
-    const crystal=i%4===0
-    const size=crystal?10+(i%5):2+(i%3)
+  return Array.from({length:crystals.length*4},(_,i)=>{
+    const crystal=i%4===0 ? crystals[i/4] : null
+    const index=crystal ? i/4 : i
+    const size=crystal?.size ?? 2+(i%3)
+    const left=crystal?.left ?? 3+(i*41%94)
     const seconds=5+((13*i)%17)*.35
-    const phase=(i*.618+offset)%1
+    const phase=(index*(crystal ? .382 : .618)+offset)%1
     return <span key={i} className="snow-particle" style={{
-      left:(3+(i*41%94))+'%', width:size,
-      '--drift':(i%2?-1:1)*(7+i%9)+'px',
+      left:left+'%', width:size, marginLeft:-size/2,
+      '--drift':(index%2?-1:1)*(7+i%9)+'px',
       '--time':seconds+'s','--start':(-seconds*phase)+'s','--rest':(phase*84+6)+'%'
     }}>
-      {crystal?<Snowflake size={size} weight="bold"/>:<i/>}
+      {crystal?<Snowflake size={size} weight={size>=22?'regular':'bold'}/>:<i/>}
     </span>
   })
 }
