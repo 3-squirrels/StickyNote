@@ -36,14 +36,21 @@ async function checkCorners(card) {
   assert.deepEqual(layout, { bottomLeft: ['飘雪'], count: 3, blocked: [], right: true })
 }
 
+async function checkBelowToolbar(page, card, popup) {
+  await popup.waitFor()
+  const [paper, tools, panel] = await Promise.all([card.boundingBox(), card.locator('.tools').boundingBox(), popup.boundingBox()])
+  assert.ok(panel.y >= paper.y + paper.height, '面板不能遮挡纸面')
+  assert.ok(panel.y >= tools.y + tools.height, '面板应在工具栏下方')
+  assert.ok(Math.abs(panel.x + panel.width / 2 - tools.x - tools.width / 2) < 1, '面板应与工具栏居中对齐')
+  assert.ok(panel.y + panel.height <= page.viewportSize().height, '面板不能越过屏幕底边')
+}
+
 async function switchPaper(page, card) {
   const { papers } = await import('../src/model.js')
   await card.hover()
   await button(card, '样式').click()
   const popup = page.locator('.paper-pop[data-popup="style"]')
-  await popup.waitFor()
-  const [paper, panel] = await Promise.all([card.boundingBox(), popup.boundingBox()])
-  assert.ok(panel.x >= paper.x + paper.width || panel.x + panel.width <= paper.x, '样式面板不能盖住纸面')
+  await checkBelowToolbar(page, card, popup)
   assert.equal(await popup.getByRole('button', { name: /^(应用|取消)$/ }).count(), 0)
   const styles = Object.keys(papers).filter(key => key !== 'butter')
   for (const style of [...styles, 'butter']) {
@@ -57,6 +64,45 @@ async function switchPaper(page, card) {
   }
   await button(popup, '关闭').click()
   await popup.waitFor({ state: 'detached' })
+}
+
+async function switchFont(page) {
+  // Reuse the bottom-right note from stickerLayers, leaving room to center the panel.
+  const { width, height } = page.viewportSize()
+  await page.setViewportSize({ width: width + 64, height })
+  await page.mouse.click(10, 10) // Leave sticker editing.
+  const card = page.locator('.mini-window .sheet').first()
+  await card.hover()
+  const original = await card.boundingBox()
+  await button(card, '样式').click()
+  await checkBelowToolbar(page, card, page.locator('.paper-pop[data-popup="style"]'))
+  // Switching tools must not move the target out from under the pointer.
+  await button(card, '字体和字号').click()
+  const popup = page.locator('.paper-pop[data-popup="font"]')
+  await checkBelowToolbar(page, card, popup)
+  assert.ok((await card.boundingBox()).y < original.y, '底部便签应为字体面板让出空间')
+  const trigger = popup.getByRole('combobox', { name: '单张字体' })
+  await trigger.click()
+  const list = popup.getByRole('listbox', { name: '单张字体' })
+  await page.waitForFunction(el => el.getBoundingClientRect().bottom <= innerHeight, await list.elementHandle())
+  await checkBelowToolbar(page, card, popup)
+  await checkBelowToolbar(page, card, list)
+  await list.getByRole('option', { name: '悠哉字体' }).click()
+  await button(popup, '增大字号').click()
+  await page.waitForFunction(() => {
+    const note = JSON.parse(localStorage.getItem('sticky-v1')).notes[0]
+    return note.font === 'yozai' && note.fontSize === 21
+  })
+  await trigger.click()
+  await list.getByRole('option', { name: '跟随设置' }).click()
+  await button(popup, '跟随默认字号').click()
+  await page.waitForFunction(() => {
+    const note = JSON.parse(localStorage.getItem('sticky-v1')).notes[0]
+    return note.font == null && note.fontSize == null
+  })
+  await button(popup, '关闭').click()
+  await popup.waitFor({ state: 'detached' })
+  assert.deepEqual(await card.boundingBox(), original, '关闭字体面板后应恢复便签原位置和大小')
 }
 
 async function toggleSnow(card, enabled) {
@@ -333,7 +379,8 @@ async function run() {
     await page.goto('http://127.0.0.1:' + server.httpServer.address().port)
     await exercise(page)
     await stickerLayers(page)
-    console.log('便签按钮位置、纸张即时保存、独立飘雪、贴纸积雪、贴纸层级、清除积雪、圣诞贴纸、圣诞老人提醒和重新加载测试通过')
+    await switchFont(page)
+    console.log('便签按钮位置、纸张即时保存、字体和字号、独立飘雪、贴纸积雪、贴纸层级、清除积雪、圣诞贴纸、圣诞老人提醒和重新加载测试通过')
   } finally {
     await browser?.close()
     await server.close()

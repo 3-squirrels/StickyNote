@@ -51,6 +51,28 @@ async function exercise() {
       await el('.mode-panel .panel-bar')
       document.querySelector('.mini-back').click()
       await el('.mode-mini .mini-window')
+      const toolbarPanelFits = picker => {
+        const bar = document.querySelector('.mini-window .tools').getBoundingClientRect()
+        const panel = picker.getBoundingClientRect()
+        return innerHeight>popover.height+1 && panel.top>=bar.bottom && panel.bottom<=innerHeight && picker.scrollHeight<=picker.clientHeight
+          && Math.abs(panel.left+panel.width/2-bar.left-bar.width/2)<1
+      }
+      for (const [name,type] of [['样式','style'],['字体和字号','font']]) {
+        await click(`.tools [aria-label="${name}"]`)
+        const picker = await el(`.paper-pop[data-popup="${type}"]`)
+        await wait(() => toolbarPanelFits(picker),name+' below toolbar')
+        if (type==='font') {
+          const height = innerHeight
+          await click('.note-font-trigger')
+          const list = await el('.note-font-menu')
+          await wait(() => toolbarPanelFits(picker) && list.getBoundingClientRect().bottom<=innerHeight
+            && list.getBoundingClientRect().top>=picker.getBoundingClientRect().top,'font list below toolbar')
+          list.querySelector('[role="option"]').click()
+          await wait(() => Math.abs(innerHeight-height)<=1 && toolbarPanelFits(picker),'collapse font list')
+        }
+        picker.querySelector('[aria-label="关闭"]').click()
+        await wait(() => Math.abs(innerHeight-popover.height)<=1,'restore native height after '+name)
+      }
       await click('[aria-label="打开菜单"]')
       const menu = await el('.mini-menu')
       await wait(() => {
@@ -105,17 +127,19 @@ async function exercise() {
         const snow = await el('.snow-toggle[aria-pressed="false"]')
         snow.click()
         await wait(async () => (await host.load()).note.snow,'child snow saved')
+        const noteHeight = innerHeight
         for (const name of ['圣诞老人','圣诞围巾']) {
           await click('.tools [aria-label="贴纸"]')
           const picker = await el('.paper-pop[data-popup="stickers"]')
           await wait(() => {
             const paper = document.querySelector('.mini-window .sheet').getBoundingClientRect()
             const rect = picker.getBoundingClientRect()
-            return rect.top>=paper.bottom && rect.bottom<=innerHeight
+            return innerHeight>noteHeight+1 && rect.top>=paper.bottom && rect.bottom<=innerHeight
           },'stickers below paper')
           await click('.sticker-groups [data-group="christmas"]')
           await click(`.choose-sticker [aria-label="${name}"]`)
           await click('.sticker-edit [aria-label="完成"]')
+          await wait(() => Math.abs(innerHeight-noteHeight)<=1,'restore native height after sticker picker')
         }
         const scarf = await el('.decal[data-type="santa-scarf"]')
         scarf.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true, cancelable:true, clientX:innerWidth-5, clientY:innerHeight-5}))

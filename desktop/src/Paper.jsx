@@ -279,8 +279,8 @@ function Popup({anchor,close,children}) {
   const el=useRef()
   const [placement,place]=useState(null)
   const card=anchor.trigger?.closest('.mini-window')
-  const side=card&&(anchor.type==='style'||(anchor.type==='stickers'&&!host&&card.offsetHeight+184>innerHeight))
-  const below=!side&&(anchor.type==='font'||anchor.type==='stickers')
+  const side=card&&anchor.type==='stickers'&&!host&&card.offsetHeight+184>innerHeight
+  const below=!side&&['style','font','stickers'].includes(anchor.type)
   useSidePanel({trigger:side?anchor.trigger:null,panel:el,host,close,width:292,height:266})
   useLayoutEffect(()=>{
     if(anchor.type==='line'){
@@ -305,49 +305,73 @@ function Popup({anchor,close,children}) {
       }
     }
     if(!below)return
-    const note=anchor.trigger?.closest('.mini-window')
-    const native=host&&note
+    const native=host&&card
     let noteHeight=window.innerHeight
-    const panelHeight=anchor.type==='stickers'?304:el.current.getBoundingClientRect().height
+    const stickers=anchor.type==='stickers'
+    let panelHeight=0
     const unsubscribe=native?host.subscribe(event=>{if(event.type==='popover-close')close()}):null
     let cancelled=false
     const position=()=>{
       if(cancelled||!el.current||!anchor.trigger?.isConnected)return
       const panel=el.current.getBoundingClientRect()
-      if(native)note.style.setProperty('--note-window-height',Math.max(1,Math.min(noteHeight,window.innerHeight-panelHeight-12))+'px')
-      else if(note){
-        note.style.removeProperty('--popover-lift')
+      if(native){
+        // WebView2 can report the old viewport for a frame after popover().
+        // Only compress the paper if the display itself has too little space.
+        const available=stickers?innerHeight:screen.availHeight||innerHeight
+        const minimum=stickers?1:clamp(available-150,1,252)
+        card.style.setProperty('--note-window-height',clamp(available-panelHeight-12,minimum,noteHeight)+'px')
+      }
+      else if(card){
+        if(!stickers)card.style.maxHeight=Math.max(120,innerHeight-Math.min(panelHeight+22,252))+'px'
+        card.style.removeProperty('--popover-lift')
         const toolbar=anchor.trigger.closest('.tools').getBoundingClientRect()
         const room=window.innerHeight-toolbar.bottom-18
-        const lift=Math.min(Math.max(0,panelHeight-room),Math.max(0,note.getBoundingClientRect().top-10))
-        note.style.setProperty('--popover-lift',-lift+'px')
+        const lift=Math.min(Math.max(0,panelHeight-room),Math.max(0,card.getBoundingClientRect().top-10))
+        card.style.setProperty('--popover-lift',-lift+'px')
       }
       const toolbar=anchor.trigger.closest('.tools')?.getBoundingClientRect()||anchor.trigger.getBoundingClientRect()
-      const top=Math.min(toolbar.bottom+8,Math.max(8,innerHeight-174))
+      const top=stickers?Math.min(toolbar.bottom+8,Math.max(8,innerHeight-174)):toolbar.bottom+8
       place({left:clamp(toolbar.left+(toolbar.width-panel.width)/2,10,Math.max(10,window.innerWidth-panel.width-10)),
         top,maxHeight:Math.max(0,window.innerHeight-top-10)})
     }
-    if(native){
-      note.style.setProperty('--note-window-height',noteHeight+'px')
+    const fitPanel=()=>{
+      const panel=el.current
+      if(cancelled||!panel)return
+      // Include rows clipped by the previous window size and allow for DPI rounding.
+      const height=stickers?304:panel.scrollHeight+panel.offsetHeight-panel.clientHeight+2
+      if(height===panelHeight)return
+      panelHeight=height
+      if(!native)return position()
       host.popover(panelHeight+12).then(result=>{
         if(cancelled)return
         if(!Number.isFinite(result?.height)){close();return}
         noteHeight=result.height
         position()
       }).catch(()=>{if(!cancelled)close()})
-    }else position()
+    }
+    if(native)card.style.setProperty('--note-window-height',noteHeight+'px')
+    fitPanel()
+    // The inline font list expands and collapses while the same panel stays open.
+    const content=el.current.querySelector('.note-typography,.choose-paper')
+    const observer=content&&new ResizeObserver(fitPanel)
+    observer?.observe(content)
     window.addEventListener('resize',position)
     return ()=>{
       cancelled=true
+      observer?.disconnect()
       unsubscribe?.()
       window.removeEventListener('resize',position)
-      note?.style.removeProperty('--note-window-height')
-      note?.style.removeProperty('--popover-lift')
+      card?.style.removeProperty('--note-window-height')
+      card?.style.removeProperty('--popover-lift')
+      if(!stickers&&!native)card?.style.removeProperty('max-height')
       if(native)host.popover(0)
     }
-  },[anchor,close,below])
+  },[anchor,close,below,card])
   useEffect(()=>{
-    const dismiss=e=>{if(!el.current?.contains(e.target)) close()}
+    // Switching tools must finish the click before the paper returns to its
+    // original position, especially when the note sits at the bottom edge.
+    const tools=anchor.trigger?.closest('.tools')
+    const dismiss=e=>{if(!el.current?.contains(e.target)&&!tools?.contains(e.target))close()}
     const key=e=>{if(e.key==='Escape') close()}
     window.addEventListener('pointerdown',dismiss)
     window.addEventListener('keydown',key)
@@ -355,9 +379,9 @@ function Popup({anchor,close,children}) {
       window.removeEventListener('pointerdown',dismiss)
       window.removeEventListener('keydown',key)
     }
-  },[close])
+  },[anchor,close])
   const height=anchor.type==='font'?162:375
-  const style=anchor.type==='line'||side?undefined:below?(placement||{left:10,top:0,visibility:'hidden'}):
+  const style=anchor.type==='line'||side?undefined:below?(placement||{left:10,top:0,visibility:'hidden',maxHeight:'none'}):
     {left:clamp(anchor.x-146,10,Math.max(10,window.innerWidth-302)),top:clamp(anchor.y+10,10,Math.max(10,window.innerHeight-height))}
   return createPortal(<div ref={el} className="paper-pop frost" data-popup={anchor.type} style={style}
     onPointerDown={e=>e.stopPropagation()} onContextMenu={e=>e.stopPropagation()}>{children}</div>,document.body)
@@ -469,7 +493,7 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
         apply={p=>{action(p);popup.trigger.focus({preventScroll:true})}}
         close={()=>{close();popup.trigger.focus({preventScroll:true})}}/>
     </Popup> : popup?.type==='layers' ? selected&&<StickerLayers anchor={popup} close={close} stickers={n.stickers}
-      selected={selected} change={stickers=>action({stickers})}/> : popup&&<Popup anchor={popup} close={close}>
+      selected={selected} change={stickers=>action({stickers})}/> : popup&&<Popup key={popup.type} anchor={popup} close={close}>
       <div className="pop-title"><strong>{{style:'便签样式',stickers:'贴纸',font:'字体和字号'}[popup.type]}</strong>
         <Icon icon={X} name="关闭" onClick={close}/></div>
       {popup.type==='style'&&<div className="choose-paper">
@@ -482,11 +506,9 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
         action({stickers:[...n.stickers,a]});select(a.id)
       }}/>}
       {popup.type==='font'&&<div className="note-typography">
-        <div>
-          <FontPicker value={n.font||''} defaultFont={settings.font} change={font=>patch({font})}/>
-          <button disabled={n.fontSize==null} onClick={()=>patch({fontSize:null})}>跟随默认字号</button>
-        </div>
-        <div>
+        <FontPicker value={n.font||''} defaultFont={settings.font} change={font=>patch({font})}/>
+        <button disabled={n.fontSize==null} onClick={()=>patch({fontSize:null})}>跟随默认字号</button>
+        <div className="note-font-size">
           <Icon name="减小字号" icon={Minus} disabled={size<=12} onClick={()=>setSize(size-1)}/>
           <input type="range" aria-label="便签字号" min={12} max={48} value={size} aria-valuetext={size+' px'}
             style={{'--fill':(size-12)/36*100+'%'}}
