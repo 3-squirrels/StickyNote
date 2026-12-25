@@ -98,6 +98,11 @@
 .photo-size:hover{background:var(--accent)}
 @media(hover:none){.photo-size{opacity:1}}
 .decal{position:absolute;z-index:1;aspect-ratio:1;padding:0;cursor:grab;touch-action:none}
+/* The dashed controls already show selection. Use a silhouette highlight for keyboard navigation. */
+@media (forced-colors:none){
+  .decal:focus-visible{outline:none}
+  .decal:not(.editing):focus-visible .doodle-sticker{filter:drop-shadow(0 0 1px white) drop-shadow(0 0 3px #ad6900)}
+}
 /* Keep the 22px controls inside the window and at least 24px apart near an edge. */
 .decal-frame{
   position:absolute;z-index:5;pointer-events:none;outline:1.5px dashed #54433295;border-radius:9px;

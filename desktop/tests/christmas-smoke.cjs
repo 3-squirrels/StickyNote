@@ -226,6 +226,12 @@ async function checkStickerSnow(card, count) {
     el.getAttribute('aria-hidden') === 'true' && getComputedStyle(el).pointerEvents === 'none')))
 }
 
+async function checkStickerSelection(card) {
+  const outlines = await card.evaluate(sheet =>
+    ['.decal.editing', '.decal-frame'].map(selector => getComputedStyle(sheet.querySelector(selector)).outlineStyle))
+  assert.deepEqual(outlines, ['none', 'dashed'], '贴纸没有实线焦点框，保留虚线操作框')
+}
+
 async function stickerControls(page) {
   await page.reload()
   const card = page.locator('.mini-window .sheet').nth(1)
@@ -246,6 +252,7 @@ async function stickerControls(page) {
     for (const handle of [rotate, remove, resize]) await handle.click({trial:true})
   }
   await stickers.first().click()
+  await checkStickerSelection(card)
   const other = await stickers.last().getAttribute('data-type')
   await corners()
   const initial = Number(await rotate.getAttribute('aria-valuenow'))
@@ -312,6 +319,7 @@ async function stickerLayers(page) {
   assert.ok(await item('上移一层').isDisabled() && await item('置于顶层').isDisabled())
   await page.keyboard.press('Escape')
   await checkOrder(['apple','gift','santa'])
+  await checkStickerSelection(card)
   await open()
   await page.mouse.click(10, 10)
   await checkOrder(['apple','gift','santa'])
