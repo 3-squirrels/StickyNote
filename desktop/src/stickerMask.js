@@ -1,7 +1,10 @@
 import guoSheet from './guoxiaosu.png'
 import jellySheet from './jelly.webp'
+import bikiniSheet from './bikini.webp'
+import moonSheet from './moon.webp'
 
 const size = 112
+const sheets = new Set([guoSheet, jellySheet, bikiniSheet, moonSheet])
 const masks = new Map()
 
 async function readMask(svg) {
@@ -11,7 +14,7 @@ async function readMask(svg) {
   if (sprite) {
     // A standalone SVG image cannot load a nested sheet. Crop its frame directly.
     const src = sprite.getAttribute('href')
-    if (src !== guoSheet && src !== jellySheet) throw new Error('Unknown sticker sheet')
+    if (!sheets.has(src)) throw new Error('Unknown sticker sheet')
     const frame = sprite.ownerSVGElement
     const {x, y, width, height} = frame.viewBox.baseVal
     bounds = [x, y, width, height, frame.x.baseVal.value, frame.y.baseVal.value,

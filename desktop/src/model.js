@@ -11,7 +11,10 @@ export const fonts = {
   zhimangxing:'志莽行书', chill:'寒蝉书体春风', system:'系统字体'
 }
 export const face = id => id === 'system' ? 'var(--ui)' : id + ', "KaiTi", var(--ui)'
-export const reminderCharacters = {orange:'橘子糖',bean:'小豆泥',jelly:'果冻',guo:'锅小酥',santa:'圣诞老人'}
+export const reminderCharacters = {
+  orange:'橘子糖',bean:'小豆泥',jelly:'果冻',guo:'锅小酥',santa:'圣诞老人',
+  bikini:'比奇堡家族',moon:'月光引航'
+}
 export const defaults = {paper:'butter',font:'maoken',size:26,opacity:95,animate:true,character:'orange'}
 export function cleanPhrases(lines) {
   return Array.isArray(lines) ? lines.filter(line=>typeof line==='string' && line.trim()) : []

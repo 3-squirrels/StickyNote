@@ -167,21 +167,37 @@
 .paper-pop[data-popup="layers"] svg{width:16px;height:16px}
 .pop-title,.actions{display:flex;align-items:center;gap:8px;justify-content:space-between}
 .actions{justify-content:flex-end;margin-top:16px}
-.paper-pop[data-popup="stickers"]{display:flex;flex-direction:column;padding:10px 12px 12px;gap:8px;overflow:hidden}
+.paper-pop[data-popup="stickers"]{display:flex;flex-direction:column;height:302px;padding:10px 12px 12px;gap:6px;overflow:hidden}
 .paper-pop[data-popup="stickers"] .pop-title{padding-left:5px}
 .paper-pop[data-popup="stickers"] .ico{margin-left:auto;width:28px;height:28px}
-.sticker-groups{display:grid;grid-template-columns:1fr 1fr .8fr 1fr 1.23fr;background:#efeae6;border-radius:11px;padding:3px;overflow-x:auto;scrollbar-width:thin;flex-shrink:0}
-.sticker-groups button{border-radius:8px;font-size:12px;height:26px;color:#625950;white-space:nowrap}
+/* Three longer labels over four short ones, with every group in view. */
+.sticker-groups{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:2px;background:#efeae6;border-radius:11px;padding:3px;flex:none}
+.sticker-groups button{grid-column:span 3;border-radius:8px;font-size:12px;height:26px;color:#625950;white-space:nowrap}
+.sticker-groups button:nth-child(-n+3){grid-column:span 4}
+.sticker-groups button:focus-visible{outline-offset:-2px}
 .sticker-groups button:hover{background:#ffffff80}
 .sticker-groups button[aria-pressed=true]{background:var(--accent);color:var(--ink);font-weight:600;box-shadow:0 1px 3px #70400017}
 .sticker-groups button[data-group="christmas"][aria-pressed=true]{background:#b9323c;color:#fffaf2}
-.choose-sticker{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+/* Size the artwork to the space below the tabs, even in a short side panel. */
+.choose-sticker{container-type:size;flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.choose-sticker[data-group="bikini"]{grid-template-columns:repeat(12,minmax(0,1fr))}
+.choose-sticker[data-group="bikini"] button{grid-column:span 3}
+.choose-sticker[data-group="bikini"] button:nth-child(n+5){grid-column:span 4}
 .choose-sticker[data-group="bean"]{grid-template-columns:repeat(2,minmax(0,1fr))}
 .choose-sticker[data-group="mood"]{grid-template-columns:repeat(4,minmax(0,1fr))}
 .choose-sticker button{display:grid;justify-items:center;align-content:center;gap:1px;padding:3px 0 4px;border-radius:12px;font-size:11px;line-height:15px;color:#66574c}
-.choose-sticker .doodle-sticker{width:min(100%,clamp(42px,calc(50dvh - 87px),72px));height:auto;aspect-ratio:1}
+.choose-sticker .doodle-sticker{width:min(100%,clamp(38px,calc(50cqh - 25px),68px));height:auto;aspect-ratio:1}
+.choose-sticker[data-group="bean"] .doodle-sticker{width:min(100%,clamp(38px,calc(100cqh - 24px),98px))}
 .choose-sticker[data-group="mood"] button{padding:0}
-.choose-sticker[data-group="mood"] .doodle-sticker{width:clamp(30px,calc(25dvh - 34px),48px)}
+.choose-sticker[data-group="mood"] .doodle-sticker{width:clamp(30px,calc(25cqh - 3px),48px)}
+@container (max-height:122px){
+  .choose-sticker button{padding-block:0;line-height:13px}
+  .choose-sticker .doodle-sticker{width:min(100%,clamp(30px,calc(50cqh - 16px),46px))}
+}
+@container (max-height:90px){
+  .choose-sticker button span{display:none}
+  .choose-sticker .doodle-sticker{width:min(100%,clamp(30px,calc(50cqh - 2px),43px))}
+}
 .choose-sticker button:hover{background:#fff3cf}
 .choose-sticker button:focus-visible{outline-offset:-2px}
 @media(prefers-reduced-motion:no-preference){

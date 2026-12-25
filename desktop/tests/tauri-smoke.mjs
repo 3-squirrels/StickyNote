@@ -81,6 +81,15 @@ async function exercise() {
         return (rect.left>=paper.right || rect.right<=paper.left) && rect.left>=0 && rect.right<=innerWidth
       },'menu outside paper')
       await click('.mini-menu [aria-label="设置"]')
+      for (const [name,scene] of [['比奇堡家族','.bikini-scene'],['月光引航','.moon-scene']]) {
+        await click('.pref-character')
+        await click(`.character-options [aria-label="${name}"]`)
+        await click('[aria-label="预览提醒"]')
+        const art = await el('.doodle-reminder '+scene)
+        check(art.getBoundingClientRect().height>0,'reminder visible: '+name)
+        await click('.doodle-reminder [aria-label="关闭提醒"]')
+        await wait(() => !document.querySelector('.doodle-reminder'),'close '+name)
+      }
       await click('.pref-character')
       await click('.character-options [aria-label="圣诞老人"]')
       await click('.pref-save')
@@ -149,7 +158,9 @@ async function exercise() {
           }
           const observer = new ResizeObserver(sample)
           observer.observe(sheet)
-          window.addEventListener('resize',sample)
+          // A resize event registered here precedes the picker's own handler.
+          // Sample the resulting layout before paint, after both have run.
+          observer.observe(document.documentElement)
           if (atBottom) {
             await click('.mini-top [aria-label="打开菜单"]')
             await wait(() => document.querySelector('.mini-menu')?.style.visibility==='visible','open side menu')
@@ -190,7 +201,6 @@ async function exercise() {
           await wait(() => Math.abs(innerHeight-noteHeight)<=1 && Math.abs(innerWidth-noteWidth)<=1,'restore native sticker window')
           sample()
           observer.disconnect()
-          window.removeEventListener('resize',sample)
           check(!jumped,'sticker picker moved or resized the paper')
         }
         const scarf = await el('.decal[data-type="santa-scarf"]')

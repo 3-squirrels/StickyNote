@@ -1,0 +1,35 @@
+.ocean-scene {
+  position:absolute;
+  top:0;
+  left:50%;
+  transform:translateX(-50%);
+  width:min(100%,300px);
+  height:138px;
+  pointer-events:none;
+  overflow:hidden;
+}
+.bikini-scene { width:min(100%,260px) }
+.doodle-reminder[data-character="bikini"] .doodle-panel {
+  background:linear-gradient(155deg,#fffff9,#f5faf3);
+}
+.doodle-reminder[data-character="bikini"] .doodle-caption { color:#814423 }
+.doodle-reminder[data-character="bikini"] .doodle-caption>svg { color:#de7035 }
+.doodle-reminder[data-character="bikini"] .doodle-open { background:#733d28 }
+.doodle-reminder[data-character="bikini"] .doodle-open:hover { background:#935337 }
+.doodle-reminder[data-character="moon"] .doodle-panel {
+  background:linear-gradient(155deg,#fffefb,#fffaeb);
+}
+.doodle-reminder[data-character="moon"] .doodle-caption { color:#654524 }
+.doodle-reminder[data-character="moon"] .doodle-caption>svg { color:#d89828 }
+.doodle-reminder[data-character="moon"] .doodle-open { background:#59412c }
+.doodle-reminder[data-character="moon"] .doodle-open:hover { background:#765536 }
+@media (prefers-reduced-motion:no-preference) {
+  .doodle-play .bikini-bubble { animation:bikini-rise 4.2s ease-in-out infinite }
+  .doodle-play .moon-spark { animation:moon-spark 2.8s ease-in-out infinite alternate; transform-box:fill-box;transform-origin:center }
+}
+@keyframes moon-spark { from {opacity:.48;transform:scale(.75)} to {opacity:1;transform:scale(1.12)} }
+@keyframes bikini-rise {
+  0% { opacity:0; transform:translateY(53px) }
+  24%,72% { opacity:1 }
+  100% { opacity:0; transform:translate(7px,-43px) }
+}

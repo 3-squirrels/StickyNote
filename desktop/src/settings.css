@@ -101,21 +101,19 @@ button.pref-line:hover .pref-current,.pref-current svg{color:var(--button)}
 :is(.pref-line,.note-typography) input[type=range]:focus-visible,.pref-dialog button:focus-visible{outline-color:var(--button)}
 .app .pref-dialog .pref-switch{flex:none}
 .app .pref-dialog .pref-cat{flex:none}
+.pref-reminder{container-type:inline-size}
 .pref-character{display:flex;align-items:center;gap:10px;flex:1;height:100%}
 .pref-character .pref-current{margin-left:auto}
 .pref-character:hover .pref-current{color:var(--button)}
 .pref-cat{width:26px;height:26px;margin:0 -4px}
 .pref-motion{font-size:12px;color:var(--muted);margin-right:-4px}
-.character-options{display:flex;gap:6px;padding:6px 0}
-.character-options button{position:relative;flex:1;min-width:0;font-size:12px;padding:10px 0;border-radius:14px;background:var(--blush);white-space:nowrap}
+.character-options{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;padding:6px 0}
+.character-options button{position:relative;grid-column:span 3;font-size:12px;padding:10px 0;border-radius:14px;background:var(--blush);white-space:nowrap}
+.character-options button:nth-child(n+5){grid-column:span 4}
 .character-options button:hover{background:#ffefd7}
 .character-options button[aria-pressed=true]{background:#fff6b5;box-shadow:inset 0 0 0 1px #e7d57a}
 .character-options button>svg{position:absolute;right:6px;top:6px}
-.character-options span{display:block;width:min(66px,69%);aspect-ratio:1;margin:0 auto 5px}
-@media(max-width:365px){
- .character-options{display:grid;grid-template-columns:repeat(3,1fr)}
- .character-options span{max-width:48px}
-}
+.character-options span{display:block;width:min(54px,13vw);aspect-ratio:1;margin:0 auto 5px}
 .try-cat{gap:4px;padding:4px 9px;border-radius:20px;font-size:12px;color:var(--ink);background:#fff399;margin-right:6px}
 .try-cat:hover{background:var(--accent)}
 .pref-switch{width:36px;height:21px;border-radius:15px;padding:2px;background:#dbd6d3;transition:background .22s}
@@ -162,8 +160,6 @@ button.pref-line:hover .pref-current,.pref-current svg{color:var(--button)}
 .mini-panel .panel-bar .active{color:var(--ink);background:var(--accent);box-shadow:none;font-weight:500}
 .mini-panel .panel-bar button:not(.active){color:#554f48}
 @media(max-width:370px){
- .pref-character{gap:6px}
- .pref-reminder .try-cat{margin-right:0}
  .preferences{padding:9px 10px}
  .pref-line{gap:6px;font-size:13px;height:41px}
  .pref-line+.pref-line:before{left:24px}
@@ -176,7 +172,16 @@ button.pref-line:hover .pref-current,.pref-current svg{color:var(--button)}
  .deck-action:first-child svg{display:none}
  .specimen-sticker{width:37px;height:37px;bottom:12px}
 }
-@media(max-width:335px){.pref-motion{display:none}}
+@container (max-width:328px){
+ .pref-motion{display:none}
+ .pref-character{gap:6px}
+ .pref-reminder .try-cat{margin-right:0}
+}
+@container (max-width:274px){.pref-character .pref-label{display:none}}
+@container (max-width:216px){
+ .pref-character .pref-current{font-size:12px;gap:2px}
+ .pref-reminder .try-cat{padding-inline:3px}
+}
 @media(prefers-reduced-motion:reduce){
  .specimen,.pref-switch i,.pref-switch,.paper-indicators button:after,.pref-foot button{transition:none}
  .specimen-sticker{animation:none}

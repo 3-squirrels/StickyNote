@@ -60,18 +60,22 @@ test('提醒角色默认用橘子糖，兼容旧设置，保留已选的小豆�
   assert.deepEqual(prepareStudio({...state,settings:chosen}).settings,chosen)
 })
 
-test('贴纸分类保留旧编号，六种锅小酥表情与提醒选择分别保存',()=>{
+test('贴纸分类保留旧编号，比奇堡家族和月光引航的贴纸与提醒选择分别保存',()=>{
   const groups=Object.fromEntries(stickerGroups.map(group=>[group.id,group.items]))
   assert.deepEqual(groups.jelly.map(s=>s.id),['jelly-nap','jelly-sit','jelly-ruff'])
   assert.deepEqual(groups.bean.map(s=>s.id),['bean','bean-wave'])
   assert.deepEqual(groups.mood.map(s=>s.id).sort(),
     'angry cat cool cry flower heart kiss laugh like sad shy smile spark sprout star sun'.split(' '))
   assert.deepEqual(groups.guo.map(s=>s.frame),[0,1,2,3,4,5])
-  assert.equal(stickersById.size,33)
+  assert.deepEqual(groups.bikini.map(s=>s.id).sort(),
+    'bikini-cool bikini-dazed bikini-dopey bikini-flat bikini-limp bikini-sardines bikini-work'.split(' '))
+  assert.deepEqual(groups.moon.map(s=>s.id).sort(),
+    'moon-boat moon-night moon-sail moon-star moon-tide moon-wave'.split(' '))
+  assert.equal(stickersById.size,Object.values(groups).flat().length,'不同分类不能复用贴纸编号')
   const state=initial()
-  const stickers=[sticker('flower'),sticker('bean'),sticker('jelly-sit'),...groups.guo.map(s=>sticker(s.id))]
-  state.notes[0].stickers=stickers
-  for(const character of ['guo','bean','orange','jelly']){
+  const stickers=[...stickersById.keys()].map(type=>sticker(type))
+  state.notes=changeNote(state.notes,state.front,{stickers})
+  for(const character of ['guo','bean','orange','jelly','bikini','moon']){
     state.settings.character=character
     const restored=prepareStudio(JSON.parse(JSON.stringify(state)))
     assert.equal(restored.settings.character,character)

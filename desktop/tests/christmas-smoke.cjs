@@ -357,6 +357,102 @@ async function reminder(page, card) {
   })
 }
 
+async function checkOceanMotion(page, scene, id) {
+  const moon = id === 'moon'
+  await scene.locator(moon ? '.moon-ship' : '.dance-body').waitFor()
+  const sample = reduced => scene.evaluate(async (root, {moon, reduced}) => {
+    // Let a media-query change reach the live preview before taking its baseline.
+    await new Promise(requestAnimationFrame)
+    const actor = root.querySelector(moon ? '.moon-ship' : '.dance-body')
+    const parts = [...root.querySelectorAll(moon ? '.moon-crest' : '.dance-arm, .dance-cup')]
+    if (moon ? !parts.length : parts.length !== 3) throw Error('缺少海浪、鱼鳍或杯子')
+    const pose = () => [actor.getAttribute('transform'), ...parts.map(part => part.getAttribute(moon ? 'd' : 'transform'))]
+    // Use SVG coordinates so the result is independent of window width and DPI.
+    const shipX = () => Array.from(actor.transform.baseVal).find(t => t.type === SVGTransform.SVG_TRANSFORM_TRANSLATE)?.matrix.e
+    const start = pose()
+    const startX = moon && shipX()
+    const until = performance.now() + (reduced ? 250 : 3000)
+    do {
+      await new Promise(requestAnimationFrame)
+      const now = pose()
+      if (reduced) {
+        if (now.some((value, i) => value !== start[i])) return false
+      } else if (moon ? shipX() < startX - 5 && now[1] !== start[1] : now.every((value, i) => value !== start[i])) {
+        return true
+      }
+    } while (performance.now() < until)
+    if (!reduced) return false
+    const a = actor.getBoundingClientRect(), s = root.getBoundingClientRect()
+    return getComputedStyle(actor).opacity !== '0' && getComputedStyle(actor).visibility === 'visible' &&
+      Math.min(a.right, s.right, innerWidth) > Math.max(a.left, s.left, 0) &&
+      Math.min(a.bottom, s.bottom, innerHeight) > Math.max(a.top, s.top, 0)
+  }, {moon, reduced})
+  assert.ok(await sample(false), moon ? '船应向左航行，浪峰应起伏' : '愣愣鱼应摆动身体和两侧鱼鳍，杯子跟着动')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  try {
+    assert.ok(await sample(true), '减少动态效果时角色应留在画面中，主体和轮廓均静止')
+  } finally {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+  }
+}
+
+async function oceanThemes(page) {
+  const { stickerGroups, stickersById } = await import('../src/stickers.js')
+  // A minimum-size window with just enough room for one row below the toolbar.
+  await page.setViewportSize({ width: 288, height: 460 })
+  await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('sticky-v1'))
+    state.notes = [{ ...state.notes[0], stickers: [], browserRect: { left: 0, top: 0, width: 288, height: 252 } }]
+    state.front = state.notes[0].id
+    state.settings.animate = true
+    localStorage.setItem('sticky-v1', JSON.stringify(state))
+  })
+  await page.reload()
+  const card = page.locator('.mini-window .sheet')
+  const picker = page.locator('.paper-pop[data-popup="stickers"]')
+  const groups = picker.locator('.sticker-groups')
+  const themes = [['bikini', '比奇堡家族', 'bikini-sardines'], ['moon', '月光引航', 'moon-wave']]
+  await card.hover()
+  await button(card, '贴纸').click()
+  await checkBelowToolbar(page, card, picker)
+  for (const group of stickerGroups) {
+    await button(groups, group.label).click()
+    const choices = picker.locator(`.choose-sticker[data-group="${group.id}"] button`)
+    assert.equal(await choices.count(), group.items.length)
+    await choices.last().click({ trial: true })
+  }
+  await page.keyboard.press('Escape')
+  for (const [, name, type] of themes) {
+    await card.hover()
+    await button(card, '贴纸').click()
+    await button(groups, name).click()
+    await button(picker, stickersById.get(type).label).click()
+    await card.locator(`.decal.editing[data-type="${type}"] .doodle-sticker`).waitFor()
+    await button(card, '完成').click()
+  }
+  await toggleSnow(card, true)
+  await checkStickerSnow(card, themes.length)
+  await page.setViewportSize({ width: 440, height: 580 })
+  const settings = page.locator('.preferences')
+  for (const [id, name] of themes) {
+    await card.hover()
+    await button(card, '打开菜单').click()
+    await button(card, '设置').click()
+    await button(settings, '提醒角色').click()
+    await button(settings, name).click()
+    await button(settings, '预览提醒').click()
+    const preview = settings.locator(`.doodle-reminder[data-character="${id}"]`)
+    await checkOceanMotion(page, preview.locator(`.${id}-scene`), id)
+    await button(preview, '关闭提醒').click()
+    await button(settings, '保存设置').click()
+    await page.waitForFunction(value => JSON.parse(localStorage.getItem('sticky-v1')).settings.character === value, id)
+    await page.reload()
+    await checkStickerSnow(card, themes.length)
+    assert.deepEqual(await card.locator('.decal').evaluateAll(els => els.map(el => el.dataset.type)), themes.map(t => t[2]))
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('sticky-v1')).settings.character), id)
+  }
+}
+
 async function exercise(page) {
   const cards = page.locator('.mini-window .sheet')
   const small = cards.first()
@@ -442,7 +538,8 @@ async function run() {
     await stickerControls(page)
     await stickerLayers(page)
     await switchFont(page)
-    console.log('便签按钮位置、纸张即时保存、字体和字号、独立飘雪、贴纸积雪、贴纸层级、清除积雪、圣诞贴纸、圣诞老人提醒和重新加载测试通过')
+    await oceanThemes(page)
+    console.log('便签按钮位置、纸张即时保存、字体和字号、独立飘雪、贴纸积雪、贴纸层级、清除积雪、圣诞节、比奇堡家族、月光引航的贴纸与提醒和重新加载测试通过')
   } finally {
     await browser?.close()
     await server.close()

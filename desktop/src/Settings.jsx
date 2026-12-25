@@ -281,7 +281,7 @@ export default function Settings({settings,apply,close,legacy}) {
       <div className="pref-line pref-reminder">
         <button className="pref-character" aria-label="提醒角色" aria-expanded={sub==='character'} onClick={()=>show('character')}>
           <span className="pref-cat"><ReminderAvatar character={draft.character}/></span>
-          提醒角色
+          <span className="pref-label">提醒角色</span>
           <span className="pref-current">{reminderCharacters[draft.character]}<CaretRight size={13} weight="bold"/></span>
         </button>
         <button className="try-cat" aria-label="预览提醒" onClick={()=>show('preview')}><Play weight="fill" size={10}/>预览</button>
