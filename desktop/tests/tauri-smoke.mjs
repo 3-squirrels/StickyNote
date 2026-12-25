@@ -25,6 +25,15 @@ async function exercise() {
   const check = (value,label) => { if (!value) throw Error(label) }
   window.addEventListener('error', e => report('error',e.error?.stack || e.message))
   try {
+    if (location.pathname.endsWith('/tray.html')) {
+      const menu = await el('.tray-menu')
+      check(menu.querySelectorAll('button').length===7,'tray actions')
+      check(!menu.querySelector('kbd'),'unavailable shortcut stays hidden')
+      check(menu.scrollHeight===menu.clientHeight,'tray fits the native viewport')
+      await window.__TAURI_INTERNALS__.invoke('desktop',{method:'tray',input:'dismiss'})
+      await report('tray')
+      return
+    }
     const host = await wait(() => window.stickyHost,'native bridge')
     const {role} = host
     await report('connected',role)
@@ -211,6 +220,7 @@ async function exercise() {
 
 const profile = await mkdtemp(join(tmpdir(),'sticky-tauri-'))
 const expected = new Set(['editor','child','bookmark','restored','main','reminder','line-reminder','independent-drag'])
+if (process.platform==='win32') expected.add('tray')
 let child, timer, server
 try {
   const finished = new Promise((resolve,reject) => {

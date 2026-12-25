@@ -20,6 +20,7 @@ pub struct Dock {
     pub suppressed: bool,
     pub held: bool,
     pub left: Option<Instant>,
+    pub retreat_until: Option<Instant>,
 }
 
 pub struct Frame {

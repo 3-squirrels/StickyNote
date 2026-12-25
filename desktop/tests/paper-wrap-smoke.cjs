@@ -23,11 +23,83 @@ async function run() {
     await lineReminder(browser, page.url())
     await agendaAndMenu(browser, page.url())
     await dragBookmark(browser, page.url())
-    console.log('便签缩放、自动换行、滚动、单行提醒、计划单汇总、便签菜单和单张书签拖动测试通过')
+    await topSlide(browser, page.url())
+    await trayMenu(browser, page.url())
+    console.log('便签缩放、自动换行、滚动、单行提醒、计划单汇总、便签菜单、单张书签拖动、顶部收放和托盘菜单测试通过')
   } finally {
     await browser?.close()
     await server.close()
   }
+}
+
+async function trayMenu(browser, url) {
+  const page = await browser.newPage({ viewport: {width:236,height:280}, deviceScaleFactor:1.25 })
+  page.setDefaultTimeout(5000)
+  await page.addInitScript(() => {
+    window.isTauri = true
+    window.actions = []
+    window.__TAURI_INTERNALS__ = {
+      invoke:async (cmd,{method,input}) => {
+        if(cmd==='desktop' && method==='tray') window.actions.push(input)
+      }
+    }
+  })
+  await page.goto(new URL('/tray.html',url).href)
+  const menu = page.getByRole('menu')
+  await menu.waitFor()
+  assert.equal(await menu.locator('kbd').innerText(),'Ctrl+Alt+N')
+  assert.ok(await menu.evaluate(el=>el.scrollWidth===el.clientWidth && el.scrollHeight===el.clientHeight))
+  for(const key of ['ArrowUp','Home','ArrowDown','Enter','Escape']) await page.keyboard.press(key)
+  for(const item of await page.getByRole('menuitem').all()) await item.click()
+  await page.mouse.click(2,2)
+  assert.deepEqual(await page.evaluate(()=>window.actions),
+    ['new','dismiss','open','new','search','side','trash','updates','quit','dismiss'])
+  await page.close()
+}
+
+async function topSlide(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 820, height: 650 }, reducedMotion: 'no-preference' })
+  page.setDefaultTimeout(8000)
+  const { initial, newNote } = await import('../src/model.js')
+  const note = newNote('grid', { hidden: 'top', title: '顶部过渡' })
+  await page.addInitScript(data => localStorage.setItem('sticky-v1', JSON.stringify(data)),
+    { ...initial(), front: null, notes: [note] })
+  await page.goto(url)
+  const trigger = page.locator('.top-dock-trigger')
+  const card = page.locator('.mini-window')
+  await trigger.waitFor()
+  const hit = await trigger.boundingBox()
+  assert.equal(hit.height, 10)
+  assert.equal(await trigger.locator('.top-edge-paper').evaluate(el => el.getBoundingClientRect().bottom), 5)
+  const enter = () => page.mouse.move(hit.x + hit.width / 2, 8)
+  await enter()
+  await page.waitForSelector('.mini-window[data-sliding]')
+  const midway = await card.evaluate(el => {
+    const slide = el.getAnimations()[0]
+    slide.pause()
+    const duration = slide.effect.getTiming().duration
+    slide.currentTime = duration / 2
+    return { duration, y: el.getBoundingClientRect().top }
+  })
+  assert.ok(midway.duration >= 450 && midway.y < -15 && midway.y > -250)
+  await page.mouse.move(30, 580)
+  await page.waitForFunction(() => {
+    const animation = document.querySelector('.mini-window')?.getAnimations()[0]
+    if (!animation || animation.playbackRate >= 0) return false
+    animation.pause()
+    return true
+  })
+  assert.ok(Math.abs((await card.boundingBox()).y - midway.y) < 60, '中途收回应该从原位置折返')
+  await enter()
+  await page.waitForSelector('.mini-window:not([data-sliding])')
+  assert.equal((await card.boundingBox()).y, 0)
+  await page.mouse.move(30, 580)
+  await card.waitFor({state:'detached'})
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await enter()
+  await card.waitFor()
+  assert.equal(await card.getAttribute('data-sliding'), null)
+  await page.close()
 }
 
 async function dragBookmark(browser, url) {

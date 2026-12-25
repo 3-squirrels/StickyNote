@@ -2,6 +2,9 @@ use serde_json::json;
 use tauri::{image::Image, menu::MenuBuilder, tray::TrayIconBuilder, AppHandle};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
+#[cfg(windows)]
+pub mod popup;
+
 const NAME: &str = "StickyNote Studio";
 
 // Menu and shortcut callbacks can run on the native event thread. Keep window
@@ -33,7 +36,7 @@ fn dispatch(app: &AppHandle, action: &str) {
     });
 }
 
-fn register_shortcut(app: &AppHandle) -> &'static str {
+fn register_shortcut(app: &AppHandle) -> bool {
     let result = app
         .global_shortcut()
         .on_shortcut("CmdOrControl+Alt+N", |app, _, event| {
@@ -42,11 +45,10 @@ fn register_shortcut(app: &AppHandle) -> &'static str {
             }
         });
     match result {
-        Ok(()) if cfg!(target_os = "macos") => "新建桌面便签    ⌥⌘N",
-        Ok(()) => "新建桌面便签    Ctrl+Alt+N",
+        Ok(()) => true,
         Err(error) => {
             eprintln!("无法注册新建便签快捷键，仍可使用托盘菜单。{error}");
-            "新建桌面便签"
+            false
         }
     }
 }
@@ -110,9 +112,15 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     if let Err(error) = mac_menu(app) {
         eprintln!("无法创建应用菜单。{error}");
     }
+    let shortcut = register_shortcut(app);
+    let new_note = match shortcut {
+        false => "新建桌面便签",
+        true if cfg!(target_os = "macos") => "新建桌面便签    ⌥⌘N",
+        true => "新建桌面便签    Ctrl+Alt+N",
+    };
     let menu = MenuBuilder::new(app)
         .text("open", "打开主窗口")
-        .text("new", register_shortcut(app))
+        .text("new", new_note)
         .text("search", "全部便签")
         .text("side", "侧边收纳")
         .text("trash", "回收站")
@@ -132,16 +140,33 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
             Some(icon) => icon.clone(),
             None => Image::from_bytes(include_bytes!("../../public/trayTemplate@2x.png"))?,
         };
+        #[cfg(windows)]
+        let tray = {
+            if let Err(err) = popup::create(app, shortcut) {
+                eprintln!("托盘面板创建失败，将使用系统菜单。{err}");
+            }
+            tray.show_menu_on_right_click(false)
+        };
         tray.icon(icon)
             .show_menu_on_left_click(false)
-            .on_tray_icon_event(|tray, event| {
-                if let TrayIconEvent::DoubleClick {
+            .on_tray_icon_event(|tray, event| match event {
+                #[cfg(windows)]
+                TrayIconEvent::Click {
+                    button: MouseButton::Right,
+                    button_state: tauri::tray::MouseButtonState::Up,
+                    position,
+                    ..
+                } => {
+                    if let Err(err) = popup::show(tray.app_handle(), position) {
+                        eprintln!("托盘面板显示失败，将使用系统菜单。{err}");
+                        let _ = tray.show_menu();
+                    }
+                }
+                TrayIconEvent::DoubleClick {
                     button: MouseButton::Left,
                     ..
-                } = event
-                {
-                    dispatch(tray.app_handle(), "open");
-                }
+                } => dispatch(tray.app_handle(), "open"),
+                _ => (),
             })
     };
     tray.build(app)?;

@@ -122,6 +122,13 @@ fn route(
     input: Value,
 ) -> Result<Value, String> {
     let label = win.label();
+    #[cfg(windows)]
+    if label == tray::popup::LABEL {
+        if method != "tray" {
+            return Err("托盘菜单不支持该操作".into());
+        }
+        return tray::popup::action(&win, input.as_str().unwrap_or_default());
+    }
     let main = label == "main";
     match method.as_str() {
         "openMarkdown" if main => return storage::open_markdown(&app),
@@ -220,11 +227,30 @@ fn main() {
             if !storage::testing() {
                 tray::init(handle)?;
             }
+            #[cfg(all(windows, debug_assertions))]
+            if storage::testing() {
+                // Exercise the hidden menu WebView without a tray icon or global shortcut.
+                tray::popup::create(handle, false)?;
+            }
             let app = handle.clone();
             std::thread::spawn(move || tick(app));
             Ok(())
         })
         .on_window_event(|window, event| {
+            #[cfg(windows)]
+            if window.label() == tray::popup::LABEL {
+                match event {
+                    WindowEvent::Focused(false) => {
+                        let _ = window.hide();
+                    }
+                    WindowEvent::CloseRequested { api, .. } if !EXITING.load(Ordering::Acquire) => {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    }
+                    _ => (),
+                }
+                return;
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 if EXITING.load(Ordering::Acquire) {
                     return;

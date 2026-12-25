@@ -10,7 +10,7 @@ import {pollReminders} from './plannerModel'
 import {pollLineReminders,toggleLineCheck} from './lineReminders'
 const Notebook=React.lazy(()=>import('./Notebook'))
 import './app.css'
-import {Mini,BrowserDesk,BrowserTopDock,TopEdge,PanelBar} from './Mini'
+import {Mini,BrowserDesk,BrowserTopDock,DockMini,PanelBar} from './Mini'
 import Bookmarks from './Bookmarks'
 import Settings from './Settings'
 import UpdateDialog from './UpdateDialog'
@@ -239,9 +239,8 @@ function Child({data}) {
   if(host.role==='bookmarks')return <Bookmarks notes={notes} side={host.id}
     onMove={move=>host.bookmark({move})}
     onExpand={(expand,width)=>host.bookmark({expand,width})} onOpen={n=>host.bookmark({open:n.id})}/>
-  if(edge)return <TopEdge note={note} edge={edge}/>
   const navigate=options=>host.send({type:'navigate',...options})
-  return <Mini note={note} patch={patch} settings={settings} focus={focus}
+  return <DockMini note={note} edge={edge} shown={!edge} patch={patch} settings={settings} focus={focus}
     create={()=>host.send({type:'new-note',desktop:true})} go={tab=>navigate({tab})}
     open={panel=>navigate({panel})}/>
 }

@@ -1,7 +1,7 @@
 use crate::frame::{Dock, Drag, Frame};
 use crate::geometry::{
-    bookmark_rect, bookmark_y, fit, place_note, side_at, top_dock_hit, top_edges, Rect,
-    BOOKMARK_PITCH, BOOKMARK_WIDTH,
+    bookmark_rect, bookmark_y, fit, place_note, retreat_hit, side_at, top_dock_hit, top_edges,
+    Rect, BOOKMARK_PITCH, BOOKMARK_WIDTH, RETRACT_MS,
 };
 use crate::screen::Screens;
 use crate::storage::{valid_studio, Store};
@@ -589,6 +589,8 @@ impl Studio {
             return Ok(());
         };
         let mut open = None;
+        let mut returning = None;
+        let mut over_expanded = false;
         for (label, f) in &mut self.frames {
             if f.drag.is_some() || f.dock.is_none() {
                 continue;
@@ -599,8 +601,19 @@ impl Studio {
                 d.suppressed = hit;
                 continue;
             }
+            if let Some(until) = d.retreat_until {
+                let remaining = until.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    d.retreat_until = None;
+                } else if f.screen == screen
+                    && retreat_hit(x, y, f.rect, remaining.as_millis() as u64)
+                {
+                    returning = Some(label.clone());
+                }
+            }
             if hit || d.held {
                 d.left = None;
+                over_expanded |= d.expanded;
                 if !d.expanded {
                     open = Some(label.clone());
                 }
@@ -611,11 +624,16 @@ impl Studio {
                 f.update_edge()?;
             }
         }
+        // An overlapping paper sliding away must never steal a newly opened one.
+        if !over_expanded && open.is_none() {
+            open = returning;
+        }
         if let Some(label) = open {
             for (key, f) in &mut self.frames {
                 if let Some(d) = &mut f.dock {
                     if !d.held && f.drag.is_none() && d.expanded != (key == &label) {
                         d.expanded = key == &label;
+                        d.retreat_until = None;
                         f.update_edge()?;
                     }
                 }
@@ -950,6 +968,14 @@ impl Studio {
             "window" => match text(&input) {
                 "close" => self.close(app, label)?,
                 "minimize" if main => f.win.minimize()?,
+                _ if note && input["dockRetreat"].is_u64() => {
+                    if let Some(dock) = &mut self.frames.get_mut(label).unwrap().dock {
+                        if !dock.expanded && !dock.suppressed {
+                            let ms = input["dockRetreat"].as_u64().unwrap().min(RETRACT_MS);
+                            dock.retreat_until = Some(Instant::now() + Duration::from_millis(ms));
+                        }
+                    }
+                }
                 _ if note && input["holdDock"].is_boolean() => {
                     if let Some(dock) = &mut self.frames.get_mut(label).unwrap().dock {
                         dock.held = input["holdDock"] == true;

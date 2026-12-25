@@ -328,6 +328,19 @@ pub fn top_edges(rects: &[(String, Rect)]) -> HashMap<String, Edge> {
     edges
 }
 
+// Mirror DockMini's smoothstep curve and Mini's insets. The native window is
+// click-through during retraction, so only poll over paper that is still visible.
+pub const RETRACT_MS: u64 = 620;
+
+pub fn retreat_hit(x: i32, y: i32, rect: Rect, remaining_ms: u64) -> bool {
+    let t = remaining_ms.min(RETRACT_MS) as f64 / RETRACT_MS as f64;
+    let visible = 5.0 + (rect.height as f64 - 49.0 - 5.0) * t * t * (3.0 - 2.0 * t);
+    let dy = y.saturating_sub(rect.y);
+    (rect.x.saturating_add(24)..rect.right().saturating_sub(24)).contains(&x)
+        && dy >= EDGE_HEIGHT
+        && (dy as f64) < visible
+}
+
 pub fn top_dock_hit(x: i32, y: i32, rect: Rect, display: Rect, edge: Option<Edge>) -> bool {
     if let Some(edge) = edge {
         let left = rect.x.saturating_add(edge.left);
@@ -504,6 +517,17 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn partial_retraction_only_reopens_over_visible_paper() {
+        let note = rect(-1000, -860, 328, 324);
+        let halfway = RETRACT_MS / 2;
+        assert!(retreat_hit(-900, -721, note, halfway));
+        assert!(!retreat_hit(-900, -720, note, halfway));
+        assert!(!retreat_hit(-977, -810, note, halfway));
+        assert!(!retreat_hit(-900, -851, note, halfway));
+        assert!(!retreat_hit(-900, -810, note, 0));
     }
 
     #[test]

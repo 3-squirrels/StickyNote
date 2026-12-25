@@ -1,4 +1,4 @@
-import React,{useCallback,useEffect,useRef,useState} from 'react'
+import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
 import {ArrowLeft, BookOpenText, CalendarDots, DotsSix, DotsThree, ArrowsOutSimple, GearSix,
   Archive, ImageSquare, LockKey, LockKeyOpen, MagnifyingGlass, Plus, PushPin, Recycle, SidebarSimple, Trash, X} from '@phosphor-icons/react'
@@ -153,13 +153,55 @@ export function BrowserTopDock({notes,...props}) {
     edge={edges.get(note.id)} {...props}/>)
 }
 
-export function TopEdge({note,edge,origin=0,shown=false,enter}) {
+function TopEdge({note,edge,origin=0,shown=false,enter}) {
   return <button className="top-dock-trigger" aria-label={'展开顶部便签 · '+(note.title||'空白便签')}
     aria-expanded={shown} style={{left:origin+edge.left,width:edge.width,height:edgeHeight}} onClick={enter}>
     <span aria-hidden="true" className={'top-edge-paper '+note.style}>
       <span className="surface"/><span className="paper-layer"/>
     </span>
   </button>
+}
+
+// Keep the desktop window stationary. While the paper slides, the editor
+// stays mounted so a quick return can reverse the same animation in place.
+export function DockMini({note,bounds,edge,shown,enter,...props}) {
+  const [present,keep]=useState(shown)
+  const card=useRef(null), motion=useRef(null)
+  useLayoutEffect(()=>{
+    if(!card.current||(!motion.current&&shown===present))return
+    const el=card.current
+    const finish=()=>{
+      motion.current?.cancel()
+      motion.current=null
+      el.removeAttribute('data-sliding')
+      keep(shown)
+    }
+    if(!el.animate||matchMedia('(prefers-reduced-motion: reduce)').matches){
+      finish()
+      return
+    }
+    keep(true)
+    // Ease along y = 3t² - 2t³. Keep in sync with retreat_hit in geometry.rs.
+    const duration=540, retract=620
+    if(!motion.current){
+      el.setAttribute('data-sliding','')
+      motion.current=el.animate([
+        {transform:'translateY(calc(var(--dock-bottom) + 5px - 100%))'},
+        {transform:'translateY(0)'}
+      ],{duration,easing:'cubic-bezier(.333333,0,.666667,1)',fill:'both'})
+      motion.current.currentTime=shown?0:duration
+    }
+    const slide=motion.current
+    slide.onfinish=finish
+    if(!shown)host?.window({dockRetreat:Math.round(retract*slide.currentTime/duration)})
+    slide.playbackRate=shown?1:-duration/retract
+    slide.play()
+  },[shown])
+  useLayoutEffect(()=>()=>motion.current?.cancel(),[])
+  return <>
+    {edge&&<TopEdge note={note} edge={edge} origin={bounds?.left} shown={shown||present} enter={enter}/>}
+    {(shown||present)&&<Mini {...props} note={note} bounds={bounds} windowRef={card}/>}
+  </>
 }
 
 function TopNote({note,bounds,edge,...props}) {
@@ -174,14 +216,13 @@ function TopNote({note,bounds,edge,...props}) {
   return <div onPointerEnter={enter} onPointerLeave={leave} onFocus={enter} onBlur={e=>{
     if(!e.currentTarget.contains(e.relatedTarget))leave()
   }}>
-    <TopEdge note={note} edge={edge} origin={bounds.left} shown={shown} enter={enter}/>
-    {shown&&<Mini {...props} note={note} bounds={bounds} zIndex={2000000}
+    <DockMini {...props} note={note} bounds={bounds} edge={edge} shown={shown} enter={enter} zIndex={2000000}
       hold={value=>{held.current=value;if(value)clearTimeout(timer.current)}}
-      onMoving={value=>{moving.current=value;if(value)clearTimeout(timer.current)}}/>}
+      onMoving={value=>{moving.current=value;if(value)clearTimeout(timer.current)}}/>
   </div>
 }
 
-export function Mini({note,create,patch,settings,go,open,focus,bounds,zIndex,raise,onMoving,hold}) {
+export function Mini({note,create,patch,settings,go,open,focus,bounds,zIndex,raise,onMoving,hold,windowRef}) {
   const [pos,move]=useState(null)
   function start(e) {
     const target=e.target
@@ -225,7 +266,7 @@ export function Mini({note,create,patch,settings,go,open,focus,bounds,zIndex,rai
       patch(note.id,{hidden,browserRect:sideDock?bounds:result})
     }
   }
-  return <div className={'mini-window'+(host?' native':'')}
+  return <div ref={windowRef} className={'mini-window'+(host?' native':'')}
     style={host?undefined:{...(pos||bounds),zIndex}} onPointerDownCapture={raise} onPointerDown={start}>
     <Paper key={note.id} note={note} patch={p=>patch(note.id,p)} settings={settings}
       focus={focus?.noteId===note.id?focus:null} mini={{open,go,hold}}>
