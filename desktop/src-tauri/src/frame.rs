@@ -1,4 +1,4 @@
-use crate::geometry::{bookmark_rect, fit, side_popover, Edge, Rect};
+use crate::geometry::{bookmark_rect, fit, side_popover, sticker_popover, Edge, Rect};
 use crate::screen::Screen;
 use crate::{emit, show};
 use serde_json::{json, Value};
@@ -116,9 +116,19 @@ impl Frame {
         Ok(())
     }
 
+    fn set_popover_bounds(&mut self, rect: Rect) -> tauri::Result<()> {
+        #[cfg(windows)]
+        if rect.x != self.rect.x || rect.y != self.rect.y {
+            self.screen.apply_popup(&self.win, rect)?;
+            self.rect = rect;
+            return Ok(());
+        }
+        self.set(self.screen, rect)
+    }
+
     pub fn collapse_popover(&mut self, notify: bool) -> tauri::Result<()> {
         if let Some(original) = self.popover.take() {
-            self.set(self.screen, original)?;
+            self.set_popover_bounds(original)?;
             if notify {
                 emit(&self.win, json!({"type":"popover-close"}));
             }
@@ -140,17 +150,26 @@ impl Frame {
             height: original.height.saturating_add(amount.ceil() as i32),
             ..original
         };
-        self.set(self.screen, fit(r, self.screen.area, 1, 1))?;
+        self.set_popover_bounds(fit(r, self.screen.area, 1, 1))?;
         Ok(json!({"height":original.height}))
     }
 
-    pub fn menu_popover(&mut self, extra: i32, min_height: i32) -> tauri::Result<Value> {
+    pub fn menu_popover(
+        &mut self,
+        extra: i32,
+        min_height: i32,
+        sticker_height: Option<i32>,
+    ) -> tauri::Result<Value> {
         let original = self.bounds();
-        let (frame, sheet, side) = side_popover(original, self.screen.area, extra, min_height);
-        self.set(self.screen, frame)?;
+        let (frame, sheet, side) = match sticker_height {
+            Some(height) => sticker_popover(original, self.screen.area, extra, height, min_height),
+            None => side_popover(original, self.screen.area, extra, min_height),
+        };
+        self.set_popover_bounds(frame)?;
         self.popover = Some(original);
         Ok(json!({
             "width": sheet.width, "height": sheet.height,
+            "windowWidth": frame.width, "windowHeight": frame.height,
             "left": sheet.x, "top": sheet.y, "side": side,
         }))
     }

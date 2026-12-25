@@ -103,6 +103,16 @@ async function switchFont(page) {
   await button(popup, '关闭').click()
   await popup.waitFor({ state: 'detached' })
   assert.deepEqual(await card.boundingBox(), original, '关闭字体面板后应恢复便签原位置和大小')
+  await card.hover()
+  await button(card, '贴纸').click()
+  const stickers = page.locator('.paper-pop[data-popup="stickers"]')
+  await stickers.waitFor()
+  assert.deepEqual(await card.boundingBox(), original, '底部便签打开贴纸时不能上跳')
+  const panel = await stickers.boundingBox()
+  assert.ok(panel.x + panel.width <= original.x, '右下角便签应在左侧展开贴纸')
+  await page.keyboard.press('Escape')
+  await stickers.waitFor({ state: 'detached' })
+  assert.deepEqual(await card.boundingBox(), original, '关闭贴纸后便签应保持原位')
 }
 
 async function toggleSnow(card, enabled) {
@@ -176,11 +186,13 @@ async function stickers(page, card) {
   assert.deepEqual([...types].sort(), ['apple', 'christmas-tree', 'gift', 'santa', 'santa-hat', 'santa-scarf'])
   for (const item of group.items) {
     await card.hover()
+    const original = await card.boundingBox()
     await button(card, '贴纸').click()
     if (item.id === 'santa') {
       const picker = page.locator('.paper-pop[data-popup="stickers"]')
       await picker.waitFor()
       const [paper, panel] = await Promise.all([card.boundingBox(), picker.boundingBox()])
+      assert.deepEqual(paper, original, '打开贴纸时应保持原位置和大小')
       assert.ok(panel.y >= paper.y + paper.height, '贴纸面板应在纸张下方')
       await button(page.locator('.sticker-groups'), '锅小酥').click()
       assert.equal(await page.locator('.paper-pop .pop-title').innerText(), '贴纸')

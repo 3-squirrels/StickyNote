@@ -14,7 +14,7 @@ import {clamp,face,papers,placeSticker,stickerAngle,stickerMin,stickerMax,
   stickerPosition,stickerSize,stickerTransform,toggleList} from './model'
 import './paper.css'
 import {connectDesktop} from './native'
-import {useSidePanel} from './useSidePanel'
+import {holdPaper,stickerPlacement,stickerWindow} from './paperPicker'
 
 export let host
 export async function initHost() { host=await connectDesktop() }
@@ -279,9 +279,7 @@ function Popup({anchor,close,children}) {
   const el=useRef()
   const [placement,place]=useState(null)
   const card=anchor.trigger?.closest('.mini-window')
-  const side=card&&anchor.type==='stickers'&&!host&&card.offsetHeight+184>innerHeight
-  const below=!side&&['style','font','stickers'].includes(anchor.type)
-  useSidePanel({trigger:side?anchor.trigger:null,panel:el,host,close,width:292,height:266})
+  const picker=['style','font','stickers'].includes(anchor.type)
   useLayoutEffect(()=>{
     if(anchor.type==='line'){
       const panel=el.current
@@ -304,33 +302,44 @@ function Popup({anchor,close,children}) {
         window.removeEventListener('resize',position)
       }
     }
-    if(!below)return
+    if(!picker)return
     const native=host&&card
-    let noteHeight=window.innerHeight
+    const paper=native?holdPaper(card,host):null
+    let noteHeight=paper?.bounds.height
     const stickers=anchor.type==='stickers'
-    let panelHeight=0
+    let panelHeight=0,frame
     const unsubscribe=native?host.subscribe(event=>{if(event.type==='popover-close')close()}):null
     let cancelled=false
     const position=()=>{
       if(cancelled||!el.current||!anchor.trigger?.isConnected)return
       const panel=el.current.getBoundingClientRect()
+      const tools=anchor.trigger.closest('.tools')||anchor.trigger
+      if(stickers&&card){
+        if(native){
+          paper.align(frame)
+          // Wait for the new viewport before revealing the grid over the desktop.
+          if(!frame||Math.abs(innerWidth-frame.windowWidth)>1||Math.abs(innerHeight-frame.windowHeight)>1)return
+        }
+        place(stickerPlacement(card,tools.getBoundingClientRect(),panel,frame?.side))
+        return
+      }
       if(native){
         // WebView2 can report the old viewport for a frame after popover().
         // Only compress the paper if the display itself has too little space.
-        const available=stickers?innerHeight:screen.availHeight||innerHeight
-        const minimum=stickers?1:clamp(available-150,1,252)
+        const available=screen.availHeight||innerHeight
+        const minimum=clamp(available-150,1,252)
         card.style.setProperty('--note-window-height',clamp(available-panelHeight-12,minimum,noteHeight)+'px')
       }
       else if(card){
-        if(!stickers)card.style.maxHeight=Math.max(120,innerHeight-Math.min(panelHeight+22,252))+'px'
+        card.style.maxHeight=Math.max(120,innerHeight-Math.min(panelHeight+22,252))+'px'
         card.style.removeProperty('--popover-lift')
-        const toolbar=anchor.trigger.closest('.tools').getBoundingClientRect()
+        const toolbar=tools.getBoundingClientRect()
         const room=window.innerHeight-toolbar.bottom-18
         const lift=Math.min(Math.max(0,panelHeight-room),Math.max(0,card.getBoundingClientRect().top-10))
         card.style.setProperty('--popover-lift',-lift+'px')
       }
-      const toolbar=anchor.trigger.closest('.tools')?.getBoundingClientRect()||anchor.trigger.getBoundingClientRect()
-      const top=stickers?Math.min(toolbar.bottom+8,Math.max(8,innerHeight-174)):toolbar.bottom+8
+      const toolbar=tools.getBoundingClientRect()
+      const top=toolbar.bottom+8
       place({left:clamp(toolbar.left+(toolbar.width-panel.width)/2,10,Math.max(10,window.innerWidth-panel.width-10)),
         top,maxHeight:Math.max(0,window.innerHeight-top-10)})
     }
@@ -338,18 +347,19 @@ function Popup({anchor,close,children}) {
       const panel=el.current
       if(cancelled||!panel)return
       // Include rows clipped by the previous window size and allow for DPI rounding.
-      const height=stickers?304:panel.scrollHeight+panel.offsetHeight-panel.clientHeight+2
+      const height=stickers?stickerWindow.stickerHeight:panel.scrollHeight+panel.offsetHeight-panel.clientHeight+2
       if(height===panelHeight)return
       panelHeight=height
       if(!native)return position()
-      host.popover(panelHeight+12).then(result=>{
+      host.popover(stickers?stickerWindow:panelHeight+12).then(result=>{
         if(cancelled)return
         if(!Number.isFinite(result?.height)){close();return}
         noteHeight=result.height
+        frame=result
+        if(!stickers)paper.align(frame)
         position()
       }).catch(()=>{if(!cancelled)close()})
     }
-    if(native)card.style.setProperty('--note-window-height',noteHeight+'px')
     fitPanel()
     // The inline font list expands and collapses while the same panel stays open.
     const content=el.current.querySelector('.note-typography,.choose-paper')
@@ -361,12 +371,11 @@ function Popup({anchor,close,children}) {
       observer?.disconnect()
       unsubscribe?.()
       window.removeEventListener('resize',position)
-      card?.style.removeProperty('--note-window-height')
       card?.style.removeProperty('--popover-lift')
       if(!stickers&&!native)card?.style.removeProperty('max-height')
-      if(native)host.popover(0)
+      paper?.close()
     }
-  },[anchor,close,below,card])
+  },[anchor,close,picker,card])
   useEffect(()=>{
     // Switching tools must finish the click before the paper returns to its
     // original position, especially when the note sits at the bottom edge.
@@ -380,9 +389,7 @@ function Popup({anchor,close,children}) {
       window.removeEventListener('keydown',key)
     }
   },[anchor,close])
-  const height=anchor.type==='font'?162:375
-  const style=anchor.type==='line'||side?undefined:below?(placement||{left:10,top:0,visibility:'hidden',maxHeight:'none'}):
-    {left:clamp(anchor.x-146,10,Math.max(10,window.innerWidth-302)),top:clamp(anchor.y+10,10,Math.max(10,window.innerHeight-height))}
+  const style=picker?(placement||{left:10,top:0,visibility:'hidden',maxHeight:'none'}):undefined
   return createPortal(<div ref={el} className="paper-pop frost" data-popup={anchor.type} style={style}
     onPointerDown={e=>e.stopPropagation()} onContextMenu={e=>e.stopPropagation()}>{children}</div>,document.body)
 }

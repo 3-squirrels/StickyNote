@@ -960,7 +960,15 @@ impl Studio {
                     (input["sideWidth"].as_f64(), input["minHeight"].as_f64())
                 {
                     if width > 0.0 && height >= 0.0 {
-                        return frame.menu_popover(width.ceil() as i32, height.ceil() as i32);
+                        let sticker_height = input["stickerHeight"]
+                            .as_f64()
+                            .filter(|&h| h >= height)
+                            .map(|h| h.ceil() as i32);
+                        return frame.menu_popover(
+                            width.ceil() as i32,
+                            height.ceil() as i32,
+                            sticker_height,
+                        );
                     }
                 }
                 return Ok(Value::Bool(false));

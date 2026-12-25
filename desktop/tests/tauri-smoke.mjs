@@ -128,18 +128,46 @@ async function exercise() {
         snow.click()
         await wait(async () => (await host.load()).note.snow,'child snow saved')
         const noteHeight = innerHeight
+        const noteWidth = innerWidth
+        const sheet = await el('.mini-window .sheet')
         for (const name of ['圣诞老人','圣诞围巾']) {
+          const atBottom = name==='圣诞围巾'
+          if (atBottom) {
+            await host.gesture({action:'move',x:100,y:100})
+            await host.gesture({action:'end',x:100,y:screen.availHeight})
+            await wait(() => Math.abs(screenY+innerHeight-screen.availTop-screen.availHeight)<=2,'bottom edge')
+          }
+          const original = sheet.getBoundingClientRect()
+          const x = screenX + original.left
+          const y = screenY + original.top
+          // Catch even brief reflows during the asynchronous WebView resize.
+          let jumped = false
+          const sample = () => {
+            const r = sheet.getBoundingClientRect()
+            if (Math.abs(r.height-original.height)>1 || Math.abs(r.width-original.width)>1 ||
+              Math.abs(screenX+r.left-x)>1 || Math.abs(screenY+r.top-y)>1) jumped = true
+          }
+          const observer = new ResizeObserver(sample)
+          observer.observe(sheet)
+          window.addEventListener('resize',sample)
           await click('.tools [aria-label="贴纸"]')
           const picker = await el('.paper-pop[data-popup="stickers"]')
           await wait(() => {
-            const paper = document.querySelector('.mini-window .sheet').getBoundingClientRect()
+            const paper = sheet.getBoundingClientRect()
             const rect = picker.getBoundingClientRect()
-            return innerHeight>noteHeight+1 && rect.top>=paper.bottom && rect.bottom<=innerHeight
-          },'stickers below paper')
+            if (getComputedStyle(picker).visibility==='hidden'||rect.bottom>innerHeight||rect.right>innerWidth)return false
+            return atBottom ? rect.right<=paper.left || rect.left>=paper.right || rect.bottom<=paper.top
+              : rect.top>=paper.bottom
+          },atBottom?'stickers beside bottom note':'stickers below paper')
+          sample()
           await click('.sticker-groups [data-group="christmas"]')
           await click(`.choose-sticker [aria-label="${name}"]`)
           await click('.sticker-edit [aria-label="完成"]')
-          await wait(() => Math.abs(innerHeight-noteHeight)<=1,'restore native height after sticker picker')
+          await wait(() => Math.abs(innerHeight-noteHeight)<=1 && Math.abs(innerWidth-noteWidth)<=1,'restore native sticker window')
+          sample()
+          observer.disconnect()
+          window.removeEventListener('resize',sample)
+          check(!jumped,'sticker picker moved or resized the paper')
         }
         const scarf = await el('.decal[data-type="santa-scarf"]')
         scarf.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true, cancelable:true, clientX:innerWidth-5, clientY:innerHeight-5}))

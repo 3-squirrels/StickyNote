@@ -84,6 +84,44 @@ pub fn side_popover(
     (frame, sheet, if use_left { "left" } else { "right" })
 }
 
+/// Grow into free space around the note. The sticker grid scrolls when
+/// there is room for a row but not for the entire palette.
+pub fn sticker_popover(
+    note: Rect,
+    area: Rect,
+    width: i32,
+    height: i32,
+    min_below: i32,
+) -> (Rect, Rect, &'static str) {
+    let below = area.bottom().saturating_sub(note.bottom());
+    let left = note.x.saturating_sub(area.x);
+    let right = area.right().saturating_sub(note.right());
+    let above = note.y.saturating_sub(area.y);
+    let sheet = Rect { x: 0, y: 0, ..note };
+    if below >= min_below {
+        let extra = below.min(height);
+        return (
+            Rect {
+                height: note.height + extra,
+                ..note
+            },
+            sheet,
+            "bottom",
+        );
+    }
+    if left.max(right) < width && above >= min_below {
+        let extra = above.min(height);
+        let frame = Rect {
+            y: note.y - extra,
+            height: note.height + extra,
+            ..note
+        };
+        return (frame, Rect { y: extra, ..sheet }, "top");
+    }
+    // Never move the sheet to make the side panel fit on a small display.
+    side_popover(note, area, width.min(left.max(right).max(0)), 0)
+}
+
 pub fn side_at(rect: Rect, area: Rect) -> Option<&'static str> {
     const TOLERANCE: i32 = 8;
     if rect.x <= area.x.saturating_add(TOLERANCE) {
@@ -361,6 +399,29 @@ mod tests {
             y,
             width,
             height,
+        }
+    }
+
+    #[test]
+    fn stickers_use_free_space_without_displacing_the_note() {
+        let area = rect(-1280, 40, 1280, 800);
+        for (note, side) in [
+            (rect(-1100, 40, 328, 324), "bottom"),
+            (rect(-1100, 300, 328, 324), "bottom"),
+            (rect(-1100, 516, 328, 324), "right"),
+            (rect(-328, 516, 328, 324), "left"),
+            (rect(-1200, 516, 1100, 324), "top"),
+            (rect(-1200, 40, 1100, 800), "right"),
+        ] {
+            let (frame, sheet, direction) = sticker_popover(note, area, 298, 316, 208);
+            assert_eq!(direction, side);
+            assert_eq!(fit(frame, area, 1, 1), frame);
+            assert_eq!(frame.x + sheet.x, note.x);
+            assert_eq!(frame.y + sheet.y, note.y);
+            assert_eq!((sheet.width, sheet.height), (note.width, note.height));
+            if side == "bottom" {
+                assert_eq!(frame.bottom(), (note.bottom() + 316).min(area.bottom()));
+            }
         }
     }
 

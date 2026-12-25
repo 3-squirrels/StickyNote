@@ -124,6 +124,31 @@ impl Screen {
         Ok(())
     }
 
+    // For a palette on the left or above, two separate changes can expose a
+    // frame with the new origin and the old size. Move and resize together.
+    #[cfg(windows)]
+    pub fn apply_popup(self, win: &WebviewWindow, rect: Rect) -> tauri::Result<()> {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER,
+        };
+        let hwnd = win.hwnd()?.0 as isize;
+        let origin = self.windows_position(rect.x, rect.y);
+        win.run_on_main_thread(move || {
+            // SAFETY: only this WebView's HWND is updated, on the UI thread.
+            unsafe {
+                SetWindowPos(
+                    hwnd as _,
+                    std::ptr::null_mut(),
+                    origin.x,
+                    origin.y,
+                    self.px(rect.width),
+                    self.px(rect.height),
+                    SWP_NOACTIVATE | SWP_NOZORDER,
+                );
+            }
+        })
+    }
+
     // Keep a region even while expanded. Clearing it can expose stale title pixels.
     #[cfg(windows)]
     pub fn clip(self, win: &WebviewWindow, r: Rect) -> tauri::Result<()> {
