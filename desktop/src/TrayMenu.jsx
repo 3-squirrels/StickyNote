@@ -56,7 +56,7 @@ function TrayMenu(){
       {items.map(([id,label,Icon])=><React.Fragment key={id}>
         {(id==='search'||id==='updates')&&<hr/>}
         <button role="menuitem" tabIndex={-1} data-action={id} onClick={()=>choose(id)}>
-          {Icon?<Icon aria-hidden="true"/>:<img src="./mark.svg" alt=""/>}
+          {Icon?<Icon aria-hidden="true"/>:<img src="./sticky.png" alt=""/>}
           {label}
           {id==='new'&&window.stickyShortcut!==false&&<kbd>Ctrl+Alt+N</kbd>}
         </button>

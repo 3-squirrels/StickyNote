@@ -136,14 +136,14 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     let tray = TrayIconBuilder::new().tooltip(tooltip).menu(&menu);
     #[cfg(target_os = "macos")]
     let tray = tray.icon_templated(Image::from_bytes(include_bytes!(
-        "../../public/trayTemplate@2x.png"
+        "../icons/tray-smile@2x.png"
     ))?);
     #[cfg(not(target_os = "macos"))]
     let tray = {
         use tauri::tray::{MouseButton, TrayIconEvent};
         let icon = match app.default_window_icon() {
             Some(icon) => icon.clone(),
-            None => Image::from_bytes(include_bytes!("../../public/trayTemplate@2x.png"))?,
+            None => Image::from_bytes(include_bytes!("../../public/sticky.png"))?,
         };
         #[cfg(windows)]
         let tray = {
