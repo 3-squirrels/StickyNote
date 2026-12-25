@@ -18,10 +18,33 @@
 .update-version { margin-top: 4px; gap: 6px }
 .update-version strong { color: var(--ink); background: #fff193; padding: 1px 7px; border-radius: 7px; font-weight: 600 }
 .update-dialog p { margin: 13px 1px 0; color: #514942; font-size: 13px; line-height: 1.65; text-wrap: pretty }
+.update-dialog[open]:has(#update-notes) {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 16px);
+}
+#update-notes {
+  margin: 13px 0 0;
+  padding: 0 0 0 18px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  font-size: 13px;
+  line-height: 1.55;
+}
+#update-notes li::marker { color: #c58723 }
+#update-notes li + li { margin-top: 4px }
+#update-notes + p { margin-top: 10px; font-size: 12px; line-height: 1.5; color: var(--muted) }
+@media (max-height: 285px) {
+  .update-dialog:has(#update-notes) { padding: 10px 14px }
+  #update-notes li + li { margin-top: 2px }
+  #update-notes, #update-notes + p, .update-dialog:has(#update-notes) .update-actions { margin-top: 8px }
+}
 .update-progress { margin-top: 10px }
 .update-progress progress { height: 5px; flex: 1; appearance: none }
 .update-progress progress::-webkit-progress-bar { background: #ede7e0; border-radius: 6px }
 .update-progress progress::-webkit-progress-value { background: var(--ink); border-radius: 6px }
 .update-actions { margin-top: 16px }
 .update-actions button { height: 36px; flex: 1; font-size: 13px; font-weight: 500 }
+.update-actions button:focus-visible { outline: 1px solid #b67b21 }
 .update-actions .primary { flex: 1.45 }

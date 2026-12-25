@@ -34,13 +34,31 @@ enum Package {
     Manual(String),
 }
 
-type CheckResult = Result<Option<(Version, Package)>, ()>;
+struct Release {
+    version: Version,
+    package: Package,
+    notes: String,
+}
+
+type CheckResult = Result<Option<Release>, ()>;
+
+// Keep the IPC snapshot small even when a GitHub release includes a full changelog.
+const MAX_NOTES_CHARS: usize = 2048;
+
+fn release_notes(body: Option<&str>) -> String {
+    body.unwrap_or_default()
+        .trim()
+        .chars()
+        .take(MAX_NOTES_CHARS)
+        .collect()
+}
 
 struct Updates {
     current: String,
     phase: Phase,
     visible: bool,
     version: Option<String>,
+    notes: String,
     progress: u8,
     prompt_on_result: bool,
     install_after_download: bool,
@@ -59,6 +77,7 @@ impl Updates {
             },
             visible: false,
             version: None,
+            notes: String::new(),
             progress: 0,
             prompt_on_result: false,
             install_after_download: false,
@@ -73,6 +92,7 @@ impl Updates {
             "phase": self.phase,
             "visible": self.visible,
             "version": self.version,
+            "notes": self.notes,
             "manualDownload": cfg!(target_os = "macos"),
             "progress": self.progress,
         })
@@ -91,15 +111,17 @@ impl Updates {
         }
         self.phase = Phase::Checking;
         self.version = None;
+        self.notes.clear();
         self.package = None;
         true
     }
 
     fn finish_check(&mut self, result: CheckResult) {
         self.phase = match result {
-            Ok(Some((version, package))) => {
-                self.version = Some(version.to_string());
-                self.package = Some(package);
+            Ok(Some(release)) => {
+                self.version = Some(release.version.to_string());
+                self.notes = release.notes;
+                self.package = Some(release.package);
                 self.visible = self.prompt_on_result;
                 Phase::Available
             }
@@ -216,7 +238,11 @@ fn mac_release(current: &Version, release: &Value) -> CheckResult {
         return Err(());
     }
     let url = format!("{DOWNLOAD}/v{version}/{name}");
-    Ok(Some((version, Package::Manual(url))))
+    Ok(Some(Release {
+        version,
+        package: Package::Manual(url),
+        notes: release_notes(release["body"].as_str()),
+    }))
 }
 
 async fn latest(app: &AppHandle) -> CheckResult {
@@ -257,7 +283,11 @@ async fn latest(app: &AppHandle) -> CheckResult {
             &update.signature,
         )?;
         update.timeout = Some(Duration::from_secs(300));
-        Ok(Some((version, Package::Signed(Box::new(update)))))
+        Ok(Some(Release {
+            version,
+            notes: release_notes(update.body.as_deref()),
+            package: Package::Signed(Box::new(update)),
+        }))
     }
 }
 
@@ -389,10 +419,40 @@ mod tests {
     use super::*;
 
     fn available() -> CheckResult {
-        Ok(Some((
-            Version::new(1, 2, 4),
-            Package::Manual("manual".into()),
-        )))
+        Ok(Some(Release {
+            version: Version::new(1, 2, 4),
+            package: Package::Manual("manual".into()),
+            notes: "新增两组贴纸\n优化提醒动画".into(),
+        }))
+    }
+
+    #[test]
+    fn release_notes_are_optional_and_bounded_at_character_boundaries() {
+        assert_eq!(release_notes(None), "");
+        assert_eq!(release_notes(Some("  \r\n ")), "");
+        let text = "喵".repeat(MAX_NOTES_CHARS - 1);
+        assert_eq!(
+            release_notes(Some(&format!(" {text}🎄!"))),
+            format!("{text}🎄")
+        );
+    }
+
+    #[test]
+    fn notes_follow_the_checked_version_until_a_new_check_starts() {
+        let mut state = Updates::new("1.2.3".into(), true);
+        assert!(state.begin_check(false));
+        state.finish_check(available());
+        assert_eq!(state.snapshot()["notes"], "新增两组贴纸\n优化提醒动画");
+        state.dismiss();
+        if !cfg!(target_os = "macos") {
+            assert!(!state.begin_check(true));
+            assert_eq!(state.snapshot()["notes"], "新增两组贴纸\n优化提醒动画");
+            state.dismiss();
+        }
+        assert!(state.begin_check(false));
+        assert_eq!(state.snapshot()["notes"], "");
+        state.finish_check(Ok(None));
+        assert_eq!(state.snapshot()["notes"], "");
     }
 
     #[test]
@@ -492,7 +552,11 @@ mod tests {
             "assets": [{"name":"StickyNote-1.2.10-mac-arm64.dmg", "state":"uploaded",
                 "size":1, "browser_download_url":"https://example.com/wrong.dmg"}]
         });
-        let (_, Package::Manual(url)) = mac_release(&current, &release).unwrap().unwrap() else {
+        assert_eq!(mac_release(&current, &release).unwrap().unwrap().notes, "");
+        release["body"] = json!(" - 新增贴纸\n- 优化提醒动画\n");
+        let checked = mac_release(&current, &release).unwrap().unwrap();
+        assert_eq!(checked.notes, "- 新增贴纸\n- 优化提醒动画");
+        let Package::Manual(url) = checked.package else {
             panic!("expected a manual download");
         };
         assert_eq!(

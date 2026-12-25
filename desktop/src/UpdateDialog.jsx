@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRight } from '@phosphor-icons/react'
 import { Sticker } from './Doodles'
 import { host } from './Paper'
+import { updateHighlights } from './updateNotes'
 import './updates.css'
 
 const messages = {
@@ -29,8 +30,14 @@ function Prompt({ state }) {
   const blocked = !state.manualDownload && ['available', 'ready', 'save-error'].includes(phase) &&
     document.querySelector('.sp-editor[open], .preferences[data-changed="true"]')
   const [title, text, action] = messages[blocked ? 'draft' : state.manualDownload && phase === 'available' ? 'macDownload' : phase]
+  const items = !blocked && (phase === 'available' || phase === 'ready') ? updateHighlights(state.notes) : []
+  const summary = items.length > 0
+  const hint = summary && phase === 'available'
+    ? (state.manualDownload ? '下载后退出应用，将新版拖入「应用程序」并替换旧版。' : '自动保存便签和设置，更新后重启。')
+    : text
   const dismiss = () => host.update('dismiss')
-  return <dialog ref={dialog} className="update-dialog" aria-labelledby="update-title" aria-describedby="update-info"
+  return <dialog ref={dialog} className="update-dialog" aria-labelledby="update-title"
+    aria-describedby={summary ? 'update-notes update-info' : 'update-info'}
     onCancel={e => { e.preventDefault(); dismiss() }}>
     <header>
       <div className="update-sticker" aria-hidden><Sticker type="cat"/></div>
@@ -41,7 +48,10 @@ function Prompt({ state }) {
         </div>
       </div>
     </header>
-    <p id="update-info">{text}</p>
+    {summary && <ul id="update-notes" aria-label="本次更新">
+      {items.map((item, index) => <li key={index}>{item}</li>)}
+    </ul>}
+    <p id="update-info">{hint}</p>
     {phase === 'downloading' && <div className="update-progress">
       <progress aria-label="下载进度" value={progress} max={100}/>{progress}%
     </div>}

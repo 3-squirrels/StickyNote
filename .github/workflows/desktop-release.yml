@@ -2,6 +2,11 @@ name: Build Tauri desktop apps and draft release
 
 on:
   workflow_dispatch:
+    inputs:
+      highlights:
+        description: '更新摘要（选填，最多 3 条短句，用中文分号分隔）'
+        required: false
+        type: string
   pull_request:
     branches: [main]
     paths:
@@ -71,6 +76,8 @@ jobs:
 
       - name: Prepare signed Windows update and latest.json
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && runner.os == 'Windows'
+        env:
+          RELEASE_HIGHLIGHTS: ${{ inputs.highlights }}
         run: |
           node --input-type=commonjs <<'NODE'
           const assert = require('node:assert/strict')
@@ -92,8 +99,12 @@ jobs:
           fs.mkdirSync('release', { recursive: true })
           fs.copyFileSync(installer, 'release/' + name)
           fs.copyFileSync(installer + '.sig', 'release/' + name + '.sig')
+          const notes = (process.env.RELEASE_HIGHLIGHTS || '').split(/[；;\r\n]+/)
+            .map(item => item.trim()).filter(Boolean).slice(0, 3)
+            .map(item => '- ' + item).join('\n')
           fs.writeFileSync('release/latest.json', JSON.stringify({
             version,
+            notes,
             pub_date: new Date().toISOString(),
             platforms: { 'windows-x86_64': { signature, url } }
           }, null, 2))
@@ -166,6 +177,9 @@ jobs:
           test -s "$exe"
           test -s "$exe.sig"
           test -s "$dmg"
+          notes=$(jq -r '.notes // empty' latest.json)
+          extra=()
+          if [[ -n "$notes" ]]; then extra=(--notes "$notes"); fi
           gh release create "$tag" --draft --target "$GITHUB_SHA" \
-            --title "StickyNote Studio $tag" --generate-notes \
+            --title "StickyNote Studio $tag" --generate-notes "${extra[@]}" \
             "$exe" "$exe.sig" latest.json "$dmg"
