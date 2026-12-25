@@ -238,7 +238,7 @@ function Child({data}) {
   if(host.role==='reminder')return <CatReminder items={due} animate={settings.animate} character={settings.character} onClose={close} onOpen={({id,kind})=>host.send({type:'focus-item',id,kind}).then(close)}/>
   if(host.role==='bookmarks')return <Bookmarks notes={notes} side={host.id}
     onMove={move=>host.bookmark({move})}
-    onExpand={expand=>host.bookmark({expand})} onOpen={n=>host.bookmark({open:n.id})}/>
+    onExpand={(expand,width)=>host.bookmark({expand,width})} onOpen={n=>host.bookmark({open:n.id})}/>
   if(edge)return <TopEdge note={note} edge={edge}/>
   const navigate=options=>host.send({type:'navigate',...options})
   return <Mini note={note} patch={patch} settings={settings} focus={focus}
@@ -248,6 +248,7 @@ function Child({data}) {
 const root=createRoot(document.getElementById('root'))
 async function start(){
   await initHost()
+  if(host?.platform==='win32' && host.role==='bookmarks')document.title=''
   const data=host?await host.load():JSON.parse(localStorage.getItem('sticky-v1'))
   if(host&&host.role!=='main')root.render(<Child data={data}/>)
   else root.render(<App data={data}/>)

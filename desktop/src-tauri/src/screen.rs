@@ -124,34 +124,26 @@ impl Screen {
         Ok(())
     }
 
-    // Windows imposes a minimum native width. Clip hit testing as well as
-    // painting so that a collapsed bookmark never blocks its neighbours.
+    // Keep a region even while expanded. Clearing it can expose stale title pixels.
     #[cfg(windows)]
-    pub fn clip(self, win: &WebviewWindow, rect: Option<Rect>) -> tauri::Result<()> {
+    pub fn clip(self, win: &WebviewWindow, r: Rect) -> tauri::Result<()> {
         use windows_sys::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject, SetWindowRgn};
         let hwnd = win.hwnd()?.0 as isize;
         win.run_on_main_thread(move || {
             // SAFETY: hwnd belongs to this WebView. SetWindowRgn transfers
             // ownership of the region to the OS only on success.
             unsafe {
-                let region = rect.map_or(std::ptr::null_mut(), |r| {
-                    CreateRectRgn(
-                        self.px(r.x),
-                        self.px(r.y),
-                        self.px(r.right()),
-                        self.px(r.bottom()),
-                    )
-                });
-                if SetWindowRgn(hwnd as _, region, 1) == 0 && !region.is_null() {
+                let region = CreateRectRgn(
+                    self.px(r.x),
+                    self.px(r.y),
+                    self.px(r.right()),
+                    self.px(r.bottom()),
+                );
+                if !region.is_null() && SetWindowRgn(hwnd as _, region, 1) == 0 {
                     DeleteObject(region);
                 }
             }
         })
-    }
-
-    #[cfg(not(windows))]
-    pub fn clip(self, _: &WebviewWindow, _: Option<Rect>) -> tauri::Result<()> {
-        Ok(())
     }
 }
 

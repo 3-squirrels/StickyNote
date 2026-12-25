@@ -1,7 +1,7 @@
 use crate::frame::{Dock, Drag, Frame};
 use crate::geometry::{
     bookmark_rect, bookmark_y, fit, place_note, side_at, top_dock_hit, top_edges, Rect,
-    BOOKMARK_PITCH,
+    BOOKMARK_PITCH, BOOKMARK_WIDTH,
 };
 use crate::screen::Screens;
 use crate::storage::{valid_studio, Store};
@@ -511,13 +511,14 @@ impl Studio {
                 let resized = f.screen != screen || f.rect.y != r.y || f.rect.height != r.height;
                 f.sync(data);
                 if resized {
-                    f.bookmark(screen, f.expanded, Some(r.y))?;
+                    f.bookmark(screen, f.preview_width, Some(r.y))?;
                 }
             } else {
                 self.serial += 1;
                 let label = format!("edge-{side}-{}", self.serial);
-                let mut f = Frame::new(app, &label, "bookmarks", side, data, screen, r)?;
-                f.bookmark(screen, false, Some(r.y))?;
+                let frame = bookmark_rect(side, screen.area, count, cfg!(windows), Some(r.y));
+                let mut f = Frame::new(app, &label, "bookmarks", side, data, screen, frame)?;
+                f.bookmark(screen, None, Some(r.y))?;
                 f.show_bookmarks()?;
                 self.frames.insert(label, f);
             }
@@ -636,7 +637,7 @@ impl Studio {
             let screen = self.screens.nearest(f.rect);
             f.drag = None;
             if f.role == "bookmarks" {
-                f.bookmark(screen, f.expanded, Some(f.rect.y))?;
+                f.bookmark(screen, f.preview_width, Some(f.rect.y))?;
             } else {
                 let mut r = fitted(f.rect, screen.area);
                 if f.dock.is_some() {
@@ -689,7 +690,7 @@ impl Studio {
                     if split {
                         f.sync(json!({"notes":[note]}));
                     }
-                    f.bookmark(f.screen, f.expanded, Some(next))?;
+                    f.bookmark(f.screen, f.preview_width, Some(next))?;
                     if split {
                         self.bookmarks(app, &side)?;
                     }
@@ -714,8 +715,9 @@ impl Studio {
             return Ok(());
         }
         if let Some(expand) = input["expand"].as_bool() {
-            if f.drag.is_none() && f.expanded != expand {
-                f.bookmark(f.screen, expand, Some(f.rect.y))?;
+            let width = expand.then(|| coord(&input["width"]).unwrap_or(BOOKMARK_WIDTH));
+            if f.drag.is_none() && f.preview_width != width {
+                f.bookmark(f.screen, width, Some(f.rect.y))?;
             }
         }
         if input["open"].is_string()

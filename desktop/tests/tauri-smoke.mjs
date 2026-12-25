@@ -157,7 +157,12 @@ async function exercise() {
     } else if (role === 'bookmarks') {
       check(host.id === 'right','right bookmark')
       const button = await el('.bookmarks-root .bookmark-tab')
-      if (host.platform==='win32') check(!button.title,'no Windows tooltip over the preview')
+      const viewportWidth = innerWidth
+      if (host.platform==='win32') {
+        check(!button.title && !document.title,'no Windows tooltip or title over the preview')
+        // Fractional display scales can round the CSS viewport up by a pixel.
+        check(Math.abs(viewportWidth-198)<=1,'Windows bookmark has a full viewport before hover')
+      }
       const {notes} = await host.load()
       if (notes[0].id==='upper' || notes[0].id==='lower') {
         if (notes.length===1) return
@@ -175,7 +180,17 @@ async function exercise() {
         return
       }
       check(button.textContent.includes('saved'),'bookmark preview')
-      await host.bookmark({expand:true})
+      button.dispatchEvent(new PointerEvent('pointerover',{bubbles:true}))
+      await el('.bookmark-tab[data-peek]')
+      if (host.platform==='win32') {
+        const width = Math.ceil(button.getBoundingClientRect().width)
+        check(innerWidth===viewportWidth && width>12 && width<innerWidth,'preview fits the label')
+        button.dispatchEvent(new PointerEvent('pointerout',{bubbles:true}))
+        await wait(()=>!button.hasAttribute('data-peek'),'collapse on leave')
+        check(innerWidth===viewportWidth && button.offsetWidth===12,'only the tip remains on leave')
+        button.dispatchEvent(new PointerEvent('pointerover',{bubbles:true}))
+        await el('.bookmark-tab[data-peek]')
+      }
       await report('bookmark')
       button.click()
     } else if (role === 'reminder') {

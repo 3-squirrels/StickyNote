@@ -198,8 +198,15 @@ pub fn bookmark_y(area: Rect, desired: i32, taken: &[i32]) -> Option<i32> {
         .min_by_key(|pos| (pos.abs_diff(y), *pos))
 }
 
+pub const BOOKMARK_WIDTH: i32 = 198;
+const BOOKMARK_TIP: i32 = 12;
+
 pub fn bookmark_rect(side: &str, area: Rect, count: usize, expanded: bool, y: Option<i32>) -> Rect {
-    let width = area.width.min(if expanded { 198 } else { 12 });
+    let width = area.width.min(if expanded {
+        BOOKMARK_WIDTH
+    } else {
+        BOOKMARK_TIP
+    });
     let rows = count
         .saturating_mul(BOOKMARK_PITCH as usize)
         .saturating_add(8);
@@ -213,6 +220,25 @@ pub fn bookmark_rect(side: &str, area: Rect, count: usize, expanded: bool, y: Op
         y: y.unwrap_or(area.y).clamp(area.y, area.bottom() - height),
         width,
         height,
+    }
+}
+
+// Keep the Windows WebView stationary. Only the exposed paper accepts input.
+#[cfg(any(windows, test))]
+pub fn bookmark_clip(side: &str, frame: Rect, preview: Option<i32>) -> Rect {
+    let width = preview
+        .unwrap_or(BOOKMARK_TIP)
+        .max(BOOKMARK_TIP)
+        .min(frame.width);
+    Rect {
+        x: if side == "right" {
+            frame.width - width
+        } else {
+            0
+        },
+        y: 0,
+        width,
+        height: frame.height,
     }
 }
 
@@ -410,6 +436,23 @@ mod tests {
         assert_eq!(bookmark_y(area, 139, &occupied), Some(139));
         assert_eq!(bookmark_y(area, i32::MAX, &occupied), Some(252));
         assert_eq!(bookmark_y(rect(0, 0, 600, 88), 0, &[0, 40]), None);
+    }
+
+    #[test]
+    fn bookmark_clipping_tracks_the_paper_on_both_edges() {
+        let frame = rect(-198, 24, 198, 88);
+        for (preview, width) in [
+            (None, 12),
+            (Some(103), 103),
+            (Some(999), 198),
+            (Some(-1), 12),
+        ] {
+            assert_eq!(
+                bookmark_clip("right", frame, preview),
+                rect(198 - width, 0, width, 88)
+            );
+            assert_eq!(bookmark_clip("left", frame, preview), rect(0, 0, width, 88));
+        }
     }
 
     #[test]

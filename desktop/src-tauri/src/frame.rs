@@ -32,7 +32,7 @@ pub struct Frame {
     pub drag: Option<Drag>,
     pub dock: Option<Dock>,
     pub popover: Option<Rect>,
-    pub expanded: bool,
+    pub preview_width: Option<i32>,
 }
 
 impl Frame {
@@ -47,8 +47,9 @@ impl Frame {
     ) -> tauri::Result<Self> {
         let active = matches!(role, "main" | "note");
         let top = !active || payload["note"]["top"] == true;
+        let bookmark = cfg!(windows) && role == "bookmarks";
         let win = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
-            .title("StickyNote Studio")
+            .title(if bookmark { "" } else { "StickyNote Studio" })
             .decorations(false)
             .transparent(true)
             .shadow(false)
@@ -81,7 +82,7 @@ impl Frame {
             drag: None,
             dock: None,
             popover: None,
-            expanded: false,
+            preview_width: None,
         })
     }
 
@@ -148,18 +149,23 @@ impl Frame {
 
     pub fn show_bookmarks(&self) -> tauri::Result<()> {
         debug_assert_eq!(self.role, "bookmarks");
+        #[cfg(not(windows))]
         show(&self.win, false);
-        // Tao hides the non-client area but retains WS_CAPTION on Windows.
-        // When SetWindowRgn is cleared on hover, Windows can repaint that
-        // caption behind the paper. Apply this after show rewrites the flags.
+        // Tao's show() restores WS_CAPTION even for undecorated windows.
+        // Strip the frame before the first paint and show without activating.
         #[cfg(windows)]
         {
             use windows_sys::Win32::UI::WindowsAndMessaging::{
                 GetWindowLongW, SetWindowLongW, SetWindowPos, GWL_EXSTYLE, GWL_STYLE,
                 SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-                WS_EX_WINDOWEDGE, WS_OVERLAPPEDWINDOW, WS_POPUP,
+                SWP_SHOWWINDOW, WS_EX_WINDOWEDGE, WS_OVERLAPPEDWINDOW, WS_POPUP,
             };
             let hwnd = self.win.hwnd()?.0 as isize;
+            let visibility = if crate::storage::testing() {
+                0
+            } else {
+                SWP_SHOWWINDOW
+            };
             self.win.run_on_main_thread(move || {
                 let hwnd = hwnd as windows_sys::Win32::Foundation::HWND;
                 // SAFETY: this is the bookmark's own HWND, on its UI thread.
@@ -179,7 +185,12 @@ impl Frame {
                         0,
                         0,
                         0,
-                        SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER,
+                        visibility
+                            | SWP_FRAMECHANGED
+                            | SWP_NOACTIVATE
+                            | SWP_NOMOVE
+                            | SWP_NOSIZE
+                            | SWP_NOZORDER,
                     );
                 }
             })?;
@@ -190,27 +201,25 @@ impl Frame {
     pub fn bookmark(
         &mut self,
         screen: Screen,
-        expanded: bool,
+        preview_width: Option<i32>,
         y: Option<i32>,
     ) -> tauri::Result<()> {
         let count = self.payload["notes"].as_array().map_or(0, Vec::len);
-        let rect = bookmark_rect(&self.id, screen.area, count, expanded, y);
-        let mut frame = rect;
-        let mut clip = None;
-        if cfg!(windows) && rect.width < 64 {
-            frame.width = 64;
-            if self.id == "right" {
-                frame.x = rect.right() - 64;
-            }
-            clip = Some(Rect {
-                x: rect.x - frame.x,
-                y: 0,
-                ..rect
-            });
-        }
+        let frame = bookmark_rect(
+            &self.id,
+            screen.area,
+            count,
+            cfg!(windows) || preview_width.is_some(),
+            y,
+        );
         self.set(screen, frame)?;
-        self.expanded = expanded;
-        screen.clip(&self.win, clip)
+        #[cfg(windows)]
+        screen.clip(
+            &self.win,
+            crate::geometry::bookmark_clip(&self.id, frame, preview_width),
+        )?;
+        self.preview_width = preview_width;
+        Ok(())
     }
 
     pub fn edge(&self) -> Option<Edge> {

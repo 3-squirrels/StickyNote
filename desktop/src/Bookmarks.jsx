@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState} from 'react'
+import React,{useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {Decoration,host} from './Paper'
 import {clamp,face,fonts,papers,preview} from './model'
 import {bookmarkPositions,moveBookmark} from './bookmarkPositions'
@@ -12,11 +12,30 @@ export default function Bookmarks({notes,side,onOpen,onExpand,onMove,position,on
   const root=useRef()
   const drag=useRef(null)
   const suppressClick=useRef(false)
+  const measurePreview=host?.platform==='win32' && host.role==='bookmarks'
+  useLayoutEffect(()=>{
+    if(!measurePreview||active===null)return
+    const tab=root.current?.querySelector('.bookmark-tab[data-peek]')
+    if(!tab)return
+    // Match the native region to the tab, including font changes after load.
+    let width=0
+    const measure=()=>{
+      const next=Math.ceil(tab.getBoundingClientRect().width)
+      if(next && next!==width){
+        width=next
+        onExpand?.(true,width)
+      }
+    }
+    measure()
+    const observer=new ResizeObserver(measure)
+    observer.observe(tab)
+    return ()=>observer.disconnect()
+  },[active,measurePreview,onExpand])
   function enter(id) {
     if(drag.current)return
     clearTimeout(timer.current)
     peek(id)
-    if(active===null)onExpand?.(true)
+    if(!measurePreview && active===null)onExpand?.(true)
   }
   function collapse() {
     clearTimeout(timer.current)
