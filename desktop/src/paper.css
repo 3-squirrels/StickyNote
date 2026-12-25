@@ -98,13 +98,24 @@
 .photo-size:hover{background:var(--accent)}
 @media(hover:none){.photo-size{opacity:1}}
 .decal{position:absolute;z-index:1;aspect-ratio:1;padding:0;cursor:grab;touch-action:none}
-.decal.editing{outline:1.5px dashed #54433295;outline-offset:2px;border-radius:9px}
+/* Keep the 22px controls inside the window and at least 24px apart near an edge. */
+.decal-frame{
+  position:absolute;z-index:5;pointer-events:none;outline:1.5px dashed #54433295;border-radius:9px;
+  left:clamp(-11px,var(--x) - var(--half),100% - 13px);
+  right:clamp(-11px,100% - var(--x) - var(--half),100% - 13px);
+  top:clamp(-10px,var(--y) - var(--half),100% - 28px);
+  bottom:clamp(4px,100% - var(--y) - var(--half),100% - 14px);
+}
 /* The opening in the scarf should still let the face underneath be dragged. */
 .decal[data-type="santa-scarf"]{pointer-events:none}
 .decal[data-type="santa-scarf"] .doodle-sticker path{pointer-events:visiblePainted}
-.decal-handle{position:absolute;z-index:5;transform:translate(-50%,-50%);display:grid;place-items:center;width:22px;height:22px;border-radius:50%;color:var(--ink);background:var(--paper-white);box-shadow:0 0 0 1px #48342020,0 2px 5px #48342026;touch-action:none;cursor:grab}
+.decal-handle{position:absolute;pointer-events:auto;transform:translate(-50%,-50%);display:grid;place-items:center;width:22px;height:22px;border-radius:50%;color:var(--ink);background:var(--paper-white);box-shadow:0 0 0 1px #48342020,0 2px 5px #48342026;touch-action:none;cursor:grab}
 .decal-handle svg{pointer-events:none}
 .decal-handle:is(:hover,:active,:focus-visible){background:var(--accent)}
+.decal-angle{left:0;top:100%}
+.decal-size{left:100%;top:100%;cursor:nwse-resize}
+.decal-delete{left:100%;top:0;cursor:pointer;color:#bc493f}
+.decal-delete:is(:hover,:active,:focus-visible){background:#bc493f;color:white}
 .decal:active,.decal-angle:active{cursor:grabbing}
 .tools,.sticker-edit {position:absolute;z-index:4;display:flex;bottom:8px;left:50%;transform:translateX(-50%);border-radius:13px;padding:3px;cursor:default;white-space:nowrap;-webkit-app-region:no-drag}
 .tools .ico,.sticker-edit .ico{width:34px;height:31px}

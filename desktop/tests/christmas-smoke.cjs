@@ -226,6 +226,55 @@ async function checkStickerSnow(card, count) {
     el.getAttribute('aria-hidden') === 'true' && getComputedStyle(el).pointerEvents === 'none')))
 }
 
+async function stickerControls(page) {
+  await page.reload()
+  const card = page.locator('.mini-window .sheet').nth(1)
+  const stickers = card.locator('.decal')
+  const rotate = card.getByRole('slider', {name:'旋转贴纸'})
+  const resize = card.getByRole('slider', {name:'缩放贴纸'})
+  const remove = button(card, '删除贴纸')
+  const center = async locator => {
+    const r = await locator.boundingBox()
+    return {x:r.x+r.width/2, y:r.y+r.height/2}
+  }
+  async function corners() {
+    const {x,y} = await center(card.locator('.decal.editing'))
+    const a = await center(rotate), b = await center(remove), c = await center(resize)
+    assert.ok(a.x < x && a.y > y && b.x > x && b.y < y && c.x > x && c.y > y)
+    assert.ok(Math.abs(a.y-c.y) < 1 && Math.abs(b.x-c.x) < 1)
+    assert.ok(c.x-a.x >= 23 && c.y-b.y >= 23, '贴纸角标不能重叠')
+    for (const handle of [rotate, remove, resize]) await handle.click({trial:true})
+  }
+  await stickers.first().click()
+  const other = await stickers.last().getAttribute('data-type')
+  await corners()
+  const initial = Number(await rotate.getAttribute('aria-valuenow'))
+  await rotate.click()
+  assert.equal(Number(await rotate.getAttribute('aria-valuenow')), initial-15)
+  const from = await center(rotate)
+  const pivot = await center(stickers.first())
+  await page.mouse.move(from.x,from.y)
+  await page.mouse.down()
+  await page.mouse.move(2*pivot.x-from.x,2*pivot.y-from.y,{steps:6})
+  await page.mouse.up()
+  assert.ok(Math.abs(Math.abs(Number(await rotate.getAttribute('aria-valuenow'))-(initial-15))-180)<=2)
+  await corners()
+  await resize.press('Home')
+  assert.equal(await resize.getAttribute('aria-valuenow'),'32')
+  await corners()
+  const paper = await card.boundingBox()
+  await page.mouse.move(pivot.x,pivot.y)
+  await page.mouse.down()
+  await page.mouse.move(paper.x+paper.width,paper.y+paper.height,{steps:5})
+  await page.mouse.up()
+  await corners()
+  await remove.click()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('sticky-v1')).notes[1].stickers.length===1)
+  assert.equal(await stickers.count(),1)
+  assert.equal(await stickers.first().getAttribute('data-type'),other)
+  assert.equal(await card.locator('.decal-handle').count(),0)
+}
+
 async function stickerLayers(page) {
   // Partially overlap three stickers near the viewport edge, leaving Santa's right side exposed.
   await page.evaluate(() => {
@@ -390,6 +439,7 @@ async function run() {
     })
     await page.goto('http://127.0.0.1:' + server.httpServer.address().port)
     await exercise(page)
+    await stickerControls(page)
     await stickerLayers(page)
     await switchFont(page)
     console.log('便签按钮位置、纸张即时保存、字体和字号、独立飘雪、贴纸积雪、贴纸层级、清除积雪、圣诞贴纸、圣诞老人提醒和重新加载测试通过')

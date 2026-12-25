@@ -129,10 +129,14 @@ function Photo({note,patch,replace}) {
   </div>
 }
 
-function Decal({sticker,active,select,adjust,scale,surfaces,openLayers}) {
+function Decal({sticker,active,select,adjust,remove,scale,surfaces,openLayers}) {
   const [draft,preview]=useState(null)
   const {id,type,x,y,size,angle}={...sticker,...draft}
   const width=size*scale
+  // Keep the controls in screen corners even when the artwork turns upside down.
+  const radians=angle*Math.PI/180
+  const extent=Math.abs(Math.cos(radians))+Math.abs(Math.sin(radians))
+  const rotateStep=()=>adjust(id,{angle:stickerAngle(angle-15)})
   function layers(e) {
     e.preventDefault()
     e.stopPropagation()
@@ -143,20 +147,23 @@ function Decal({sticker,active,select,adjust,scale,surfaces,openLayers}) {
     if(e.button!==0||!e.isPrimary)return
     e.currentTarget.focus({preventScroll:true})
     select(id)
-    const rect=e.currentTarget.parentElement.getBoundingClientRect()
+    const rect=e.currentTarget.closest('.sheet').getBoundingClientRect()
     const vx=e.clientX-rect.left-rect.width*x/100
     const vy=e.clientY-rect.top-rect.height*y/100
     let change
     drag(e,(dx,dy)=>{
+      if(mode==='angle'&&!change&&Math.hypot(dx,dy)<3)return
       const next=mode==='move'
         ? {x:stickerPosition(x,dx,rect.width,width),y:stickerPosition(y,dy,rect.height,width)}
-        : stickerTransform(sticker,mode,vx,vy,dx,dy,scale)
+        : stickerTransform(sticker,mode,vx,vy,dx,dy,scale*extent)
       if(!Object.keys(next).length)return
       change=next
       preview(next)
     },event=>{
       preview(null)
-      if(change&&event.type==='pointerup')adjust(id,change)
+      if(event.type!=='pointerup')return
+      if(change)adjust(id,change)
+      else if(mode==='angle')rotateStep()
     })
   }
   function handle(mode) {
@@ -165,17 +172,6 @@ function Decal({sticker,active,select,adjust,scale,surfaces,openLayers}) {
     const Icon=resize?ArrowsOutSimple:ArrowCounterClockwise
     const value=resize?size:stickerAngle(angle)
     const min=resize?stickerMin:-180,max=resize?stickerMax:179
-    const theta=(angle+(resize?45:-45))*Math.PI/180
-    const radius=width/Math.SQRT2+4
-    // Leave room for both handles in the window margins and for the toolbar below.
-    const style={
-      left:`clamp(-11px,calc(${x}% + ${radius*Math.cos(theta)}px),100% + 11px)`,
-      top:`clamp(-10px,calc(${y}% + ${radius*Math.sin(theta)}px),100% + 1px)`
-    }
-    if(resize){
-      const direction=Math.round(stickerAngle(angle)/45)
-      style.cursor=['nwse','ns','nesw','ew'][(direction+4)%4]+'-resize'
-    }
     function keyboard(e) {
       const step=e.shiftKey?(resize?10:15):1
       const values={ArrowLeft:value-step,ArrowDown:value-step,ArrowUp:value+step,ArrowRight:value+step,Home:min,End:max}
@@ -184,11 +180,13 @@ function Decal({sticker,active,select,adjust,scale,surfaces,openLayers}) {
       e.stopPropagation()
       adjust(id,{[mode]:(resize?stickerSize:stickerAngle)(values[e.key])})
     }
-    return <button type="button" role="slider" aria-label={label} title={'拖动或按方向键'+label}
-      className={'decal-handle decal-'+mode} style={style} aria-valuemin={min}
+    return <button type="button" role="slider" aria-label={label}
+      title={resize?'拖动或按方向键缩放贴纸':'拖动或按方向键旋转贴纸，单击逆时针旋转 15°'}
+      className={'decal-handle decal-'+mode} aria-valuemin={min}
       aria-valuemax={max} aria-valuenow={value} aria-valuetext={resize?Math.round(width)+' 像素':value+'°'}
+      onClick={e=>{if(!resize&&e.detail===0)rotateStep()}}
       onPointerDown={e=>start(mode,e)} onKeyDown={keyboard} onContextMenu={layers}>
-      <Icon size={14} weight="bold" style={resize?{transform:'rotate('+angle+'deg) scaleX(-1)'}:undefined}/>
+      <Icon size={14} weight="bold" style={resize?{transform:'scaleX(-1)'}:undefined}/>
     </button>
   }
   return <>
@@ -198,7 +196,13 @@ function Decal({sticker,active,select,adjust,scale,surfaces,openLayers}) {
       <Sticker type={type}/>
       {surfaces&&<StickerSnow surfaces={surfaces} type={type} angle={angle}/>}
     </button>
-    {active&&<>{handle('angle')}{handle('size')}</>}
+    {active&&<div className="decal-frame" style={{'--x':x+'%','--y':y+'%','--half':width*extent/2+3+'px'}}>
+      {handle('angle')}{handle('size')}
+      <button type="button" className="decal-handle decal-delete"
+        title="删除贴纸" aria-label="删除贴纸" onClick={()=>remove(id)}>
+        <Trash size={14} weight="bold"/>
+      </button>
+    </div>}
   </>
 }
 
@@ -444,6 +448,10 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
   function adjust(id,p) {
     patch({stickers:n.stickers.map(s=>s.id===id?{...s,...p}:s)})
   }
+  function removeSticker(id) {
+    patch({stickers:n.stickers.filter(s=>s.id!==id)})
+    select(null)
+  }
   function action(p) {patch(p);close()}
   const defaultSize=Math.max(15,settings.size-6)
   const size=clamp(n.fontSize??defaultSize,12,48)
@@ -475,12 +483,10 @@ export function Paper({note:n,patch,settings,focus,restore,mini,children}) {
           placeholder="写点什么…" onChange={e=>patch(editPlainText(n,e.target.value))}/>}
     </div>
     {n.stickers.map(s=><Decal key={s.id} sticker={s} active={active===s.id} surfaces={n.snow===true?surfaces:null}
-      select={select} adjust={adjust} openLayers={menu('layers')} scale={mini ? 0.68 : 1}/>)}
+      select={select} adjust={adjust} remove={removeSticker} openLayers={menu('layers')} scale={mini ? 0.68 : 1}/>)}
     {selected&&<div className="sticker-edit frost">
       <Icon name="缩小" icon={Minus} onClick={()=>adjust(active,{size:stickerSize(selected.size-10)})}/>
       <Icon name="放大" icon={Plus} onClick={()=>adjust(active,{size:stickerSize(selected.size+10)})}/>
-      <Icon name="旋转" icon={ArrowCounterClockwise} onClick={()=>adjust(active,{angle:stickerAngle(selected.angle-15)})}/>
-      <Icon name="移除贴纸" icon={Trash} onClick={()=>{patch({stickers:n.stickers.filter(s=>s.id!==active)});select(null)}}/>
       <Icon name="完成" icon={Check} onClick={()=>select(null)}/>
     </div>}
     {mini&&<button type="button" className="ico snow-toggle" aria-label="飘雪" aria-pressed={n.snow===true}
