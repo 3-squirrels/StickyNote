@@ -298,6 +298,11 @@ impl Studio {
         }
         let screen = self.screens.nearest(self.anchor);
         let main = self.frames.get_mut("main").unwrap();
+        let folded = mini && next["folded"] == true && !self.update_visible;
+        if folded {
+            // Hide before restoring the main window's saved desktop position.
+            main.win.hide()?;
+        }
         if resize || changed {
             main.drag = None;
             main.collapse_popover(true)?;
@@ -321,9 +326,7 @@ impl Studio {
             main.set(screen, r)?;
         }
         main.win.set_always_on_top(mini && next["top"] == true)?;
-        if mini && next["folded"] == true && !self.update_visible {
-            main.win.hide()?;
-        } else if resize || self.layout["folded"] == true || changed {
+        if !folded && (resize || self.layout["folded"] == true || changed) {
             show(&main.win, true);
         }
         self.layout = next;
@@ -859,9 +862,12 @@ impl Studio {
                     self.remember(&format!("@top:{id}"), r);
                     return self.slots();
                 }
-                f.set(self.screens.nearest(s), s)?;
                 if side == "top" {
+                    // The same window may animate into its top edge once the
+                    // editor saves the patch. Leave it at the drop location.
                     self.remember(&format!("@top:{id}"), r);
+                } else {
+                    f.set(self.screens.nearest(s), s)?;
                 }
                 emit_main(
                     app,

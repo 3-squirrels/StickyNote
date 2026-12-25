@@ -166,15 +166,22 @@ function TopEdge({note,edge,origin=0,shown=false,enter}) {
 // stays mounted so a quick return can reverse the same animation in place.
 export function DockMini({note,bounds,edge,shown,enter,...props}) {
   const [present,keep]=useState(shown)
+  const mounted=shown||present
   const card=useRef(null), motion=useRef(null)
   useLayoutEffect(()=>{
     if(!card.current||(!motion.current&&shown===present))return
     const el=card.current
     const finish=()=>{
+      if(!shown){
+        // Keep the filled animation at 5px until React swaps the sheet for
+        // its edge. Cancelling here would expose the full sheet for a frame.
+        keep(false)
+        return
+      }
       motion.current?.cancel()
       motion.current=null
       el.removeAttribute('data-sliding')
-      keep(shown)
+      keep(true)
     }
     if(!el.animate||matchMedia('(prefers-reduced-motion: reduce)').matches){
       finish()
@@ -197,10 +204,13 @@ export function DockMini({note,bounds,edge,shown,enter,...props}) {
     slide.playbackRate=shown?1:-duration/retract
     slide.play()
   },[shown])
-  useLayoutEffect(()=>()=>motion.current?.cancel(),[])
+  useLayoutEffect(()=>()=>{
+    motion.current?.cancel()
+    motion.current=null
+  },[mounted])
   return <>
-    {edge&&<TopEdge note={note} edge={edge} origin={bounds?.left} shown={shown||present} enter={enter}/>}
-    {(shown||present)&&<Mini {...props} note={note} bounds={bounds} windowRef={card}/>}
+    {edge&&<TopEdge note={note} edge={edge} origin={bounds?.left} shown={mounted} enter={enter}/>}
+    {mounted&&<Mini {...props} note={note} bounds={bounds} windowRef={card}/>}
   </>
 }
 

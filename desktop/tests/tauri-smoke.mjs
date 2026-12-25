@@ -184,6 +184,21 @@ async function exercise() {
         Array.from(menu.children).find(btn => btn.textContent==='置于底层').click()
         await wait(async () => (await host.load()).note.stickers[0]?.type==='santa-scarf','save layer order')
         await click('.sticker-edit [aria-label="完成"]')
+        // A top drop must stay at the screen edge until the editor acknowledges
+        // it. The previous desktop position is only used when undocking.
+        const previous = {x:screenX,y:screenY}
+        const drop = {x:Math.round(screen.availLeft+screen.availWidth/2),y:screen.availTop}
+        await host.gesture({action:'move',x:screenX+Math.round(innerWidth/2),y:screenY+30})
+        await host.gesture({action:'change',...drop})
+        const atTop = () => Math.abs(screenY-drop.y)<=1 && Math.abs(screenX+innerWidth/2-drop.x)<=2
+        await wait(atTop,'drag to top edge')
+        await host.gesture({action:'end',...drop})
+        check(atTop(),'top drop flashed back to its previous position')
+        await el('.top-dock-trigger[aria-expanded="false"]')
+        check(atTop(),'folded window moved')
+        await edit({hidden:null})
+        await el('.mini-window:not([data-sliding])')
+        await wait(() => Math.abs(screenX-previous.x)<=1 && Math.abs(screenY-previous.y)<=1,'restore desktop position')
       }
       check(document.querySelector('.decal').dataset.type==='santa-scarf','scarf remains behind Santa')
       await el('.snow-cap')

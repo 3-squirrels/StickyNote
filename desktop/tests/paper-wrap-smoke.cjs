@@ -93,6 +93,29 @@ async function topSlide(browser, url) {
   await enter()
   await page.waitForSelector('.mini-window:not([data-sliding])')
   assert.equal((await card.boundingBox()).y, 0)
+  // An animation can lose its transform a frame before React unmounts it.
+  // Sampling only the final edge would miss the full sheet flashing back.
+  await card.evaluate(el => {
+    const sheet = el.querySelector('.sheet')
+    const samples = window.retreatSamples = []
+    const observer = new MutationObserver(() => {
+      const slide = el.getAnimations()[0]
+      if (slide && slide.playbackRate < 0) {
+        observer.disconnect()
+        slide.addEventListener('finish', () => {
+          samples.push(el.isConnected ? sheet.getBoundingClientRect().bottom : 5)
+        }, {once:true})
+      }
+    })
+    observer.observe(el, {attributes:true, attributeFilter:['data-sliding']})
+  })
+  await page.mouse.move(30, 580)
+  await card.waitFor({state:'detached'})
+  const samples = await page.evaluate(() => window.retreatSamples)
+  assert.ok(samples.length && samples.every(bottom => bottom <= 6), '收回末帧不应闪回展开高度 ' + samples)
+  await enter()
+  await page.waitForSelector('.mini-window:not([data-sliding])')
+  assert.equal((await card.boundingBox()).y, 0)
   await page.mouse.move(30, 580)
   await card.waitFor({state:'detached'})
   await page.emulateMedia({ reducedMotion: 'reduce' })
