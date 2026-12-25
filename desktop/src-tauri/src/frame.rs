@@ -53,6 +53,9 @@ impl Frame {
             .title(if bookmark { "" } else { "StickyNote Studio" })
             .decorations(false)
             .transparent(true)
+            // A clipped transparent HWND can otherwise expose a stale white
+            // backing bitmap above and behind the WebView2 paper on redraw.
+            .no_redirection_bitmap(bookmark)
             .shadow(false)
             .resizable(false)
             .maximizable(false)
@@ -72,6 +75,10 @@ impl Frame {
             })
             .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
             .build()?;
+        #[cfg(windows)]
+        if bookmark {
+            Self::prepare_bookmarks(&win)?;
+        }
         screen.apply(&win, rect, None)?;
         Ok(Self {
             win,
@@ -148,51 +155,53 @@ impl Frame {
         }))
     }
 
+    // Remove non-client chrome while hidden, before the first size or region change.
+    #[cfg(windows)]
+    fn prepare_bookmarks(win: &WebviewWindow) -> tauri::Result<()> {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            GetWindowLongW, SetWindowLongW, SetWindowPos, GWL_EXSTYLE, GWL_STYLE, SWP_FRAMECHANGED,
+            SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_EX_WINDOWEDGE,
+            WS_OVERLAPPEDWINDOW, WS_POPUP,
+        };
+        let hwnd = win.hwnd()?.0 as isize;
+        win.run_on_main_thread(move || {
+            let hwnd = hwnd as windows_sys::Win32::Foundation::HWND;
+            // SAFETY: this is the bookmark's own HWND, on its UI thread.
+            unsafe {
+                let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+                let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+                SetWindowLongW(
+                    hwnd,
+                    GWL_STYLE,
+                    ((style & !WS_OVERLAPPEDWINDOW) | WS_POPUP) as i32,
+                );
+                SetWindowLongW(hwnd, GWL_EXSTYLE, (ex & !WS_EX_WINDOWEDGE) as i32);
+                SetWindowPos(
+                    hwnd,
+                    std::ptr::null_mut(),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER,
+                );
+            }
+        })
+    }
+
     pub fn show_bookmarks(&self) -> tauri::Result<()> {
         debug_assert_eq!(self.role, "bookmarks");
         #[cfg(not(windows))]
         show(&self.win, false);
-        // Tao's show() restores WS_CAPTION even for undecorated windows.
-        // Strip the frame before the first paint and show without activating.
+        // Tao's show() would restore WS_CAPTION. Show only after clipping.
         #[cfg(windows)]
-        {
-            use windows_sys::Win32::UI::WindowsAndMessaging::{
-                GetWindowLongW, SetWindowLongW, SetWindowPos, GWL_EXSTYLE, GWL_STYLE,
-                SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-                SWP_SHOWWINDOW, WS_EX_WINDOWEDGE, WS_OVERLAPPEDWINDOW, WS_POPUP,
-            };
+        if !crate::storage::testing() {
+            use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE};
             let hwnd = self.win.hwnd()?.0 as isize;
-            let visibility = if crate::storage::testing() {
-                0
-            } else {
-                SWP_SHOWWINDOW
-            };
             self.win.run_on_main_thread(move || {
-                let hwnd = hwnd as windows_sys::Win32::Foundation::HWND;
                 // SAFETY: this is the bookmark's own HWND, on its UI thread.
                 unsafe {
-                    let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
-                    let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
-                    SetWindowLongW(
-                        hwnd,
-                        GWL_STYLE,
-                        ((style & !WS_OVERLAPPEDWINDOW) | WS_POPUP) as i32,
-                    );
-                    SetWindowLongW(hwnd, GWL_EXSTYLE, (ex & !WS_EX_WINDOWEDGE) as i32);
-                    SetWindowPos(
-                        hwnd,
-                        std::ptr::null_mut(),
-                        0,
-                        0,
-                        0,
-                        0,
-                        visibility
-                            | SWP_FRAMECHANGED
-                            | SWP_NOACTIVATE
-                            | SWP_NOMOVE
-                            | SWP_NOSIZE
-                            | SWP_NOZORDER,
-                    );
+                    ShowWindow(hwnd as _, SW_SHOWNOACTIVATE);
                 }
             })?;
         }

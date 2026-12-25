@@ -128,7 +128,12 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .text("updates", "检查更新")
         .text("quit", "退出")
         .build()?;
-    let tray = TrayIconBuilder::new().tooltip(NAME).menu(&menu);
+    let tooltip = if cfg!(debug_assertions) {
+        "StickyNote Studio · 开发预览"
+    } else {
+        NAME
+    };
+    let tray = TrayIconBuilder::new().tooltip(tooltip).menu(&menu);
     #[cfg(target_os = "macos")]
     let tray = tray.icon_templated(Image::from_bytes(include_bytes!(
         "../../public/trayTemplate@2x.png"
