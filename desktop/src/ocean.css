@@ -8,7 +8,30 @@
   pointer-events:none;
   overflow:hidden;
 }
-.bikini-scene { width:min(100%,260px) }
+.bikini-scene { width:min(100%,260px); container-type:size }
+.dance-stage {
+  position:absolute;
+  bottom:0;
+  left:50%;
+  transform:translateX(-50%);
+  width:min(100%, 188.4058cqh);
+  aspect-ratio:260/138;
+}
+.dance-stage [data-joint] { position:absolute; inset:0; transform-origin:0 0 }
+.dance-star { transform:rotate(14deg) }
+.dance-sleeve {
+  position:absolute;
+  left:-3.077%;
+  top:-3.623%;
+  width:6.154%;
+  height:11.594%;
+  background:linear-gradient(95deg,#35145144,transparent 35%,#fff2 60%,#300a4333),
+    url('./dazed.webp') 50% 20% / 991% 661%;
+  border-radius:48% 48% 22% 22%;
+  box-shadow:0 1px 1px #350e5438;
+  border-bottom:1px solid #622f83;
+}
+.dance-shirt { clip-path:polygon(0 0,100% 0,84% 18%,81% 40%,100% 78%,100% 100%,0 100%,0 78%,19% 40%,16% 18%) }
 .doodle-reminder[data-character="bikini"] .doodle-panel {
   background:linear-gradient(155deg,#fffff9,#f5faf3);
 }

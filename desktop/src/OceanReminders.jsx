@@ -4,8 +4,7 @@ import sailor from './sailor.webp'
 import dancer from './dazed.webp'
 import './ocean.css'
 
-// Both reminders have a complete still pose, including when the OS setting
-// changes mid-preview. Animate only the SVG, without re-rendering the task list.
+// Animate the waves without re-rendering the task list.
 function useScene(animate, prepare) {
   const ref = useRef(null)
   useLayoutEffect(() => {
@@ -35,66 +34,114 @@ function useScene(animate, prepare) {
 const { sin, cos, PI } = Math
 const move = (el,x,y,angle=0) => el.setAttribute('transform',`translate(${x} ${y}) rotate(${angle})`)
 
-function dance(svg) {
-  const body = svg.querySelector('.dance-body')
-  const head = svg.querySelector('.dance-head')
-  const arms = svg.querySelectorAll('.dance-arm')
-  const cup = svg.querySelector('.dance-cup')
-  const legs = svg.querySelectorAll('.dance-leg')
-  return time => {
-    const beat = (time ?? .12) * PI * 1.18
-    const sway = sin(beat)
-    const hips = 130 + 7 * sway
-    const bounce = 105 + 4 * cos(beat * 2)
-    const lean = 13 * sin(beat - .65)
-    move(body, hips, bounce, lean)
-    move(head, 0, -65, 8 * sin(beat - 1.35))
-    for (const [i, side] of [-1,1].entries()) {
-      // The supporting foot stays planted while the other takes a short step.
-      const lift = Math.max(0, -side * sway)
-      const toe = 130 + side * (12 + lift * 6)
-      move(legs[i], toe, 138 - lift * 9, (hips + side*9 - toe) * 1.5)
-      // Pivot the short plush fins inside the cuffs. The cup follows the
-      // end of the left fin but stays upright as the body sways.
-      const swing = sin(beat - 1.05)
-      const angle = side < 0 ? 38 - 23 * swing : -69 - 55 * swing
-      move(arms[i], side * 18, -29, angle)
-      if (side < 0) {
-        const rad = angle * PI / 180
-        move(cup, -18 - 15 * sin(rad), -29 + 15 * cos(rad), -lean + 4 * sway)
-      }
-    }
+// One shared phase carries the wave from the weight-bearing foot up to the
+// fins. Two sways per loop, with slightly different timing on the second one.
+const danceDuration = 4800
+const turn = angle => `rotate(${angle}deg)`
+const pose = (x, y, angle) => `translate(${x / 2.6}%,${y / 1.38}%) ${turn(angle)}`
+
+function seaweedPose(progress) {
+  const t = progress * 4 * PI
+  const beat = t + .1 * sin(2*t) + .16 * sin(.5*t)
+  const weight = sin(beat)
+  const hips = 130 + 11 * weight
+  const height = 107 - 2.6 * cos(2*beat - .35)
+  const lean = -23 * sin(beat - .85)
+  const head = -21 * sin(beat - 1.65)
+  const joints = {
+    body: pose(hips, height, lean),
+    head: pose(0, -38, head - lean),
   }
+  for (const side of [-1, 1]) {
+    // The toes stay planted. The trailing heel only rises once its weight
+    // has shifted, with zero velocity when it touches the floor again.
+    const lift = Math.max(0, -side * weight) ** 2
+    const x = 130 + side * 14
+    const y = 133 - 3 * lift
+    const tilt = lean * PI / 180
+    const dx = hips + side * 9 * cos(tilt) - x
+    const dy = y - height - side * 9 * sin(tilt)
+    joints['leg'+side] = pose(x, y, Math.atan2(dx, dy) * 180 / PI)
+    // Keep each fin intact, pivoting inside its sleeve as the shoulders roll.
+    const shoulder = -side * (103 + 3 * cos(2*beat)) - 15 * sin(beat - 1.45)
+    const bend = -side * 16 - 10 * sin(beat - 2.25 + side * .16)
+    joints['arm'+side] = pose(side * 14, -30, shoulder)
+    joints['fin'+side] = pose(0, 6, bend)
+  }
+  return joints
 }
 
-function Plush({ box, x, y, size }) {
-  return <svg x={x} y={y} width={size} height={size} viewBox={box} overflow="hidden">
+function useDance(animate) {
+  const ref = useRef(null)
+  useLayoutEffect(() => {
+    const joints = [...ref.current.querySelectorAll('[data-joint]')]
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+    const still = seaweedPose(.025)
+    let players = []
+    function stop() {
+      players.forEach(player => player.cancel())
+      players = []
+    }
+    function play() {
+      stop()
+      for (const el of joints) el.style.transform = still[el.dataset.joint]
+      if (!animate || reduced.matches) return
+      // Sample one seamless loop once. The compositor interpolates these
+      // transforms on the same timeline, independent of JS and reminder work.
+      const poses = Array.from({length:121}, (_, i) => seaweedPose(i / 120))
+      players = joints.map(el => el.animate(
+        poses.map(frame => ({transform:frame[el.dataset.joint]})),
+        {duration:danceDuration, iterations:Infinity}
+      ))
+    }
+    play()
+    reduced.addEventListener('change', play)
+    return () => {
+      stop()
+      reduced.removeEventListener('change', play)
+    }
+  }, [animate])
+  return ref
+}
+
+function Plush({ box, x, y, size, className }) {
+  return <svg className={className} style={{position:'absolute', left:x/2.6+'%', top:y/1.38+'%'}}
+    width={size/2.6+'%'} height={size/1.38+'%'} viewBox={box} overflow="hidden">
     <image href={dancer} width="1536" height="1024"/>
   </svg>
 }
 
 export function BikiniScene({ animate }) {
-  const ref = useScene(animate, dance)
-  return <svg ref={ref} viewBox="0 0 260 138" preserveAspectRatio="xMidYMax meet" className="ocean-scene bikini-scene" aria-hidden="true">
-    {[[24,86,6],[211,38,7],[60,34,4],[235,85,3],[36,77,3]].map(([x,y,r],i) =>
-      <g key={i} className="bikini-bubble" style={{animationDelay:`${-.78*i}s`}}>
-        <circle cx={x} cy={y} r={r} fill="#c2f0e8" fillOpacity=".6" stroke="#79b2ad" strokeOpacity=".6"/>
-        <circle cx={x-r*.3} cy={y-r*.35} r={r*.25} fill="white"/>
-      </g>
-    )}
-    <g transform="rotate(14 206 116)"><Plush box="1097 574 378 378" x={188} y={101} size={38}/></g>
-    {[-1,1].map(side => <g className="dance-leg" key={side}>
-      <Plush box="64 558 414 414" x={-18} y={-36} size={36}/>
-    </g>)}
-    <g className="dance-body">
-      {[0,1].map(i => <g className="dance-arm" key={i}>
-        <Plush box="1077 54 430 430" x={-15} y={-7} size={30}/>
-      </g>)}
-      <Plush box="552 43 449 449" x={-24} y={-43} size={48}/>
-      <g className="dance-head"><Plush box="56 61 432 432" x={-31} y={-31} size={62}/></g>
-      <g className="dance-cup"><Plush box="615 602 318 318" x={-3.5} y={-12} size={22}/></g>
-    </g>
-  </svg>
+  const ref = useDance(animate)
+  return <div ref={ref} className="ocean-scene bikini-scene" aria-hidden="true">
+    <div className="dance-stage">
+      <svg viewBox="0 0 260 138" width="100%" height="100%">
+        {[[24,86,6],[211,38,7],[60,34,4],[235,85,3],[36,77,3]].map(([x,y,r],i) =>
+          <g key={i} className="bikini-bubble" style={{animationDelay:`${-.78*i}s`}}>
+            <circle cx={x} cy={y} r={r} fill="#c2f0e8" fillOpacity=".6" stroke="#79b2ad" strokeOpacity=".6"/>
+            <circle cx={x-r*.3} cy={y-r*.35} r={r*.25} fill="white"/>
+          </g>
+        )}
+      </svg>
+      <Plush box="615 602 318 318" x={50} y={108} size={32}/>
+      <Plush box="1097 574 378 378" x={188} y={101} size={38} className="dance-star"/>
+      {[-1,1].map(side => <div key={side} data-joint={'leg'+side} className="dance-leg">
+        <Plush box="64 558 414 414" x={-18} y={-31} size={36}/>
+      </div>)}
+      <div className="dance-body" data-joint="body">
+        {[-1,1].map(side => <div key={side} className="dance-arm" data-joint={'arm'+side}>
+          <div className="dance-fin" data-joint={'fin'+side}>
+            <Plush box="1077 54 430 430" x={-15} y={-5} size={30}/>
+          </div>
+          <div className="dance-sleeve"/>
+        </div>)}
+        <Plush box="552 43 449 449" x={-24} y={-43} size={48} className="dance-shirt"/>
+        <div className="dance-head" data-joint="head">
+          <Plush box="56 61 432 432" x={-31} y={-56} size={62}/>
+        </div>
+      </div>
+    </div>
+  </div>
 }
 
 // The swell moves right as the boat sails left. Sample the same surface at

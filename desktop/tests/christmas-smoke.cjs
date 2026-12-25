@@ -364,9 +364,11 @@ async function checkOceanMotion(page, scene, id) {
     // Let a media-query change reach the live preview before taking its baseline.
     await new Promise(requestAnimationFrame)
     const actor = root.querySelector(moon ? '.moon-ship' : '.dance-body')
-    const parts = [...root.querySelectorAll(moon ? '.moon-crest' : '.dance-arm, .dance-cup')]
-    if (moon ? !parts.length : parts.length !== 3) throw Error('缺少海浪、鱼鳍或杯子')
-    const pose = () => [actor.getAttribute('transform'), ...parts.map(part => part.getAttribute(moon ? 'd' : 'transform'))]
+    const parts = [...root.querySelectorAll(moon ? '.moon-crest' : '.dance-arm, .dance-fin, .dance-head')]
+    if (moon ? !parts.length : parts.length !== 5) throw Error('缺少海浪、鱼鳍或头部')
+    const pose = () => moon
+      ? [actor.getAttribute('transform'), parts[0].getAttribute('d')]
+      : [actor, ...parts].map(part => getComputedStyle(part).transform)
     // Use SVG coordinates so the result is independent of window width and DPI.
     const shipX = () => Array.from(actor.transform.baseVal).find(t => t.type === SVGTransform.SVG_TRANSFORM_TRANSLATE)?.matrix.e
     const start = pose()
@@ -382,12 +384,12 @@ async function checkOceanMotion(page, scene, id) {
       }
     } while (performance.now() < until)
     if (!reduced) return false
-    const a = actor.getBoundingClientRect(), s = root.getBoundingClientRect()
+    const a = (moon ? actor : root.querySelector('.dance-head svg')).getBoundingClientRect(), s = root.getBoundingClientRect()
     return getComputedStyle(actor).opacity !== '0' && getComputedStyle(actor).visibility === 'visible' &&
       Math.min(a.right, s.right, innerWidth) > Math.max(a.left, s.left, 0) &&
       Math.min(a.bottom, s.bottom, innerHeight) > Math.max(a.top, s.top, 0)
   }, {moon, reduced})
-  assert.ok(await sample(false), moon ? '船应向左航行，浪峰应起伏' : '愣愣鱼应摆动身体和两侧鱼鳍，杯子跟着动')
+  assert.ok(await sample(false), moon ? '船应向左航行，浪峰应起伏' : '愣愣鱼的身体、头、肩和两侧鳍尖应分别摆动')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   try {
     assert.ok(await sample(true), '减少动态效果时角色应留在画面中，主体和轮廓均静止')
