@@ -636,6 +636,9 @@ impl Studio {
                 if let Some(d) = &mut f.dock {
                     if !d.held && f.drag.is_none() && d.expanded != (key == &label) {
                         d.expanded = key == &label;
+                        // Re-entering a retreating sheet starts a new hover.
+                        // Its previous leave deadline has already expired.
+                        d.left = None;
                         d.retreat_until = None;
                         f.update_edge()?;
                     }
@@ -862,12 +865,10 @@ impl Studio {
                     self.remember(&format!("@top:{id}"), r);
                     return self.slots();
                 }
+                // Leave the window at the drop location until the editor
+                // folds it. Its saved desktop position is used on restore.
                 if side == "top" {
-                    // The same window may animate into its top edge once the
-                    // editor saves the patch. Leave it at the drop location.
                     self.remember(&format!("@top:{id}"), r);
-                } else {
-                    f.set(self.screens.nearest(s), s)?;
                 }
                 emit_main(
                     app,

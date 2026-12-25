@@ -308,9 +308,9 @@ function Popup({anchor,close,children}) {
     }
     if(!picker)return
     const native=host&&card
-    const paper=native?holdPaper(card,host):null
-    let noteHeight=paper?.bounds.height
     const stickers=anchor.type==='stickers'
+    const paper=native?holdPaper(card,host,stickers):null
+    let noteHeight=paper?.bounds.height
     let panelHeight=0,frame
     const unsubscribe=native?host.subscribe(event=>{if(event.type==='popover-close')close()}):null
     let cancelled=false
@@ -319,11 +319,8 @@ function Popup({anchor,close,children}) {
       const panel=el.current.getBoundingClientRect()
       const tools=anchor.trigger.closest('.tools')||anchor.trigger
       if(stickers&&card){
-        if(native){
-          paper.align(frame)
-          // Wait for the new viewport before revealing the grid over the desktop.
-          if(!frame||Math.abs(innerWidth-frame.windowWidth)>1||Math.abs(innerHeight-frame.windowHeight)>1)return
-        }
+        // Wait for the new viewport before revealing the grid over the desktop.
+        if(native&&!paper.align(frame))return
         place(stickerPlacement(card,tools.getBoundingClientRect(),panel,frame?.side))
         return
       }

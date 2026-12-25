@@ -1,4 +1,5 @@
 import {useLayoutEffect} from 'react'
+import {holdPaper} from './paperPicker'
 
 // The menu is positioned inside the sheet. Paper pickers use a fixed body portal.
 // Neither temporary desktop expansion nor browser offsets change stored bounds.
@@ -10,13 +11,11 @@ export function useSidePanel({trigger, panel, host, close, width, height}) {
     if(!card||!sheet||!pop)return
     const inside=pop.parentElement===sheet
     let disposed=false, frame
-    const set=(key,n)=>card.style.setProperty('--side-'+key,n+'px')
-    const freeze=({width,height})=>{set('width',width);set('height',height)}
+    const lock=host?holdPaper(card,host):null
     const position=()=>{
-      if(disposed||!trigger.isConnected||(host&&!frame))return
-      const x=frame?.left||0
-      set('x',x)
-      set('y',frame?.top||0)
+      if(disposed||!trigger.isConnected)return
+      card.style.removeProperty('--side-x')
+      if(lock&&!lock.align(frame))return
       const paper=sheet.getBoundingClientRect()
       // Keep a strip of paper and its menu trigger reachable in narrow previews.
       pop.style.maxWidth=Math.max(154,innerWidth-92)+'px'
@@ -26,10 +25,12 @@ export function useSidePanel({trigger, panel, host, close, width, height}) {
       const left=frame?frame.side==='left':paper.right+panelWidth+16>innerWidth&&paper.left>=panelWidth+16
       const start=left?paper.left-panelWidth-8:paper.right+8
       const shift=left?Math.max(0,8-start):Math.min(0,innerWidth-8-panelWidth-start)
-      set('x',x+shift)
+      if(shift)card.style.setProperty('--side-x',((frame?.left||0)+shift)+'px')
       pop.style.left=(inside?start-paper.left:start+shift)+'px'
       pop.style.top=(inside?top-paper.top:top)+'px'
+      const opening=pop.style.visibility==='hidden'
       pop.style.visibility='visible'
+      if(inside&&opening)pop.querySelector('button')?.focus({preventScroll:true})
     }
     const observer=new ResizeObserver(position)
     observer.observe(sheet)
@@ -38,15 +39,12 @@ export function useSidePanel({trigger, panel, host, close, width, height}) {
     window.addEventListener('blur',close)
     const unsubscribe=host?.subscribe(event=>{if(event.type==='popover-close')close()})
     if(host){
-      freeze(card.getBoundingClientRect())
       pop.style.visibility='hidden'
       host.popover({sideWidth:width+6,minHeight:height}).then(result=>{
         if(disposed)return
         if(!result?.width||!result.height){close();return}
         frame=result
-        freeze(frame)
         position()
-        if(inside)pop.querySelector('button')?.focus({preventScroll:true})
       }).catch(()=>{if(!disposed)close()})
     }else position()
     return ()=>{
@@ -55,9 +53,9 @@ export function useSidePanel({trigger, panel, host, close, width, height}) {
       unsubscribe?.()
       window.removeEventListener('resize',position)
       window.removeEventListener('blur',close)
-      for(const key of ['width','height','x','y'])card.style.removeProperty('--side-'+key)
+      card.style.removeProperty('--side-x')
       for(const key of ['left','top','max-width','max-height','visibility'])pop.style.removeProperty(key)
-      host?.popover(0)
+      lock?.close()
     }
   },[trigger,panel,host,close,width,height])
 }

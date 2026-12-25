@@ -150,6 +150,23 @@ async function exercise() {
           const observer = new ResizeObserver(sample)
           observer.observe(sheet)
           window.addEventListener('resize',sample)
+          if (atBottom) {
+            await click('.mini-top [aria-label="打开菜单"]')
+            await wait(() => document.querySelector('.mini-menu')?.style.visibility==='visible','open side menu')
+            sample()
+            // Hidden test windows may skip a paint between clearing styles and resizing.
+            const closing = new MutationObserver(() => {
+              const r = sheet.getBoundingClientRect()
+              if (Math.abs(r.width-original.width)>1 || Math.abs(r.height-original.height)>1) jumped = true
+            })
+            closing.observe(sheet.closest('.mini-window'),{attributeFilter:['style']})
+            window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))
+            await wait(() => !document.querySelector('.mini-menu') && Math.abs(innerHeight-noteHeight)<=1 &&
+              Math.abs(innerWidth-noteWidth)<=1,'restore native menu window')
+            closing.disconnect()
+            sample()
+            check(!jumped,'side menu moved or resized the paper')
+          }
           await click('.tools [aria-label="贴纸"]')
           const picker = await el('.paper-pop[data-popup="stickers"]')
           await wait(() => {
@@ -221,7 +238,12 @@ async function exercise() {
         check(alarm.id && alarm.minutes===10 && at >= start+14*60000 && at <= Date.now()+15*60000,'ten minutes before default time')
         await report('child',screen.availWidth)
         await host.gesture({action:'move',x:100,y:100})
-        await host.gesture({action:'end',x:screen.availWidth-1,y:100})
+        const right = screen.availLeft+screen.availWidth
+        const atRight = () => Math.abs(screenX+innerWidth-right)<=2
+        await host.gesture({action:'change',x:right-1,y:100})
+        await wait(atRight,'drag to right edge')
+        await host.gesture({action:'end',x:right-1,y:100})
+        check(atRight(),'side drop flashed back to its previous position')
         await report('docked')
       } else {
         const alarm = note.lineReminders[1]

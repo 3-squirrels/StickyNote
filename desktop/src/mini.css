@@ -12,9 +12,9 @@
 .top-dock-trigger[aria-expanded="true"] .top-edge-paper{visibility:hidden}
 .top-dock-trigger:focus-visible{outline:1px solid var(--ink);outline-offset:0}
 .in-browser .bookmarks-root{z-index:150}
-.mini-window{--dock-bottom:49px;width:100%;height:100%;padding:23px 24px var(--dock-bottom);position:fixed;inset:0 auto auto 0;isolation:isolate;transform:translate(var(--side-x,0px),calc(var(--side-y,0px) + var(--popover-lift,0px)));container:note / size}
+.mini-window{--dock-bottom:49px;width:100%;height:100%;padding:23px 24px var(--dock-bottom);position:fixed;inset:0 auto auto 0;isolation:isolate;transform:translate(var(--side-x,0px),var(--popover-lift,0px));container:note / size}
 .mini-window[data-sliding] :is(.tools,.sticker-edit){visibility:hidden}
-.mini-window.native{width:var(--side-width,var(--note-window-width,100%));height:var(--side-height,var(--note-window-height,100%));transform:translate(var(--side-x,var(--note-window-x,0px)),var(--side-y,var(--note-window-y,0px)))}
+.mini-window.native{width:var(--note-window-width,100%);height:var(--note-window-height,100%);transform:translate(var(--side-x,var(--note-window-x,0px)),var(--note-window-y,0px))}
 .mini-window .sheet{width:100%;height:100%;padding:40px 19px 33px;--line:calc(var(--size)*1.48);box-shadow:0 6px 15px #34250e1c,1px 1px 2px #473f231f}
 .mini-grab,.mini-resize{position:absolute;display:grid;place-items:center;width:30px;height:26px;bottom:4px;opacity:.44;touch-action:none;color:#554528;border-radius:9px;z-index:3}
 .mini-grab{left:calc(50% - 15px);cursor:grab}

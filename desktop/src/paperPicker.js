@@ -6,7 +6,7 @@ export const stickerWindow={sideWidth:298,minHeight:208,stickerHeight:316}
 // A WebView can deliver its resize before or after the native command resolves.
 // Keep the paper at its original size until the actual viewport is restored.
 const active=new WeakMap()
-export function holdPaper(card,host){
+export function holdPaper(card,host,keepPosition=true){
   const previous=active.get(card)
   previous?.control.abort()
   const control=new AbortController()
@@ -17,12 +17,31 @@ export function holdPaper(card,host){
   const set=(key,value)=>card.style.setProperty('--note-window-'+key,value)
   set('width',width+'px')
   set('height',height+'px')
+  // WebView2 can change screenX/Y a frame before innerWidth/Height. During
+  // that gap, anchor to the desktop origin, not to the stale viewport size.
+  let tick
+  const offset=(x,y)=>{set('x',x+'px');set('y',y+'px')}
+  const anchor=()=>offset(bounds.x-screenX,bounds.y-screenY)
+  function follow(){
+    if(!keepPosition)return
+    cancelAnimationFrame(tick)
+    const until=performance.now()+500
+    const update=()=>{
+      anchor()
+      if(performance.now()<until)tick=requestAnimationFrame(update)
+    }
+    update()
+  }
+  signal.addEventListener('abort',()=>cancelAnimationFrame(tick),{once:true})
+  follow()
   function align(frame){
-    // A resize may arrive before the reply containing the final offsets.
-    const left=frame?frame.left||0:Math.max(0,bounds.x-screenX)
-    const top=frame?frame.top||0:Math.max(0,bounds.y-screenY)
-    set('x',`clamp(0px, 100vw - ${width}px, ${left}px)`)
-    set('y',`clamp(0px, 100vh - ${height}px, ${top}px)`)
+    if(keepPosition&&(!frame||Math.abs(innerWidth-frame.windowWidth)>1||Math.abs(innerHeight-frame.windowHeight)>1)){
+      anchor()
+      return false
+    }
+    cancelAnimationFrame(tick)
+    offset(frame.left||0,frame.top||0)
+    return true
   }
   function release(){
     if(signal.aborted)return
@@ -42,7 +61,11 @@ export function holdPaper(card,host){
   return {align,bounds,close(){
     // Switching between tools transfers the same locked paper to the next
     // picker. Do not collapse and reopen the desktop window between them.
-    queueMicrotask(()=>{if(!signal.aborted)host.popover(0).then(restore,release)})
+    queueMicrotask(()=>{
+      if(signal.aborted)return
+      follow()
+      host.popover(0).then(restore,release)
+    })
   }}
 }
 
