@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod autostart;
 mod frame;
 mod geometry;
 mod screen;
@@ -133,6 +134,7 @@ fn route(
     match method.as_str() {
         "openMarkdown" if main => return storage::open_markdown(&app),
         "importLegacy" if main => return storage::import_legacy(&app),
+        "autostart" if main => return autostart::command(&app, input),
         "pickImage" if main || label.starts_with("note-") => return storage::pick_image(&app),
         "openExternal" if main => {
             let url =
@@ -223,7 +225,9 @@ fn main() {
             let handle = app.handle();
             let store = storage::Store::open(handle).map_err(std::io::Error::other)?;
             app.manage(Mutex::new(Studio::new(handle, store)?));
-            updates::init(handle, isolated || cfg!(debug_assertions));
+            let live = !isolated && !cfg!(debug_assertions);
+            autostart::init(handle, live);
+            updates::init(handle, !live);
             if !storage::testing() {
                 tray::init(handle)?;
             }

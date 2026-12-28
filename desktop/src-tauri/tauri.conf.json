@@ -31,7 +31,8 @@
         "installerIcon": "icons/installer.ico",
         "uninstallerIcon": "../public/sticky.ico",
         "headerImage": "icons/header.bmp",
-        "sidebarImage": "icons/sidebar.bmp"
+        "sidebarImage": "icons/sidebar.bmp",
+        "installerHooks": "windows/hooks.nsh"
       }
     },
     "macOS": {

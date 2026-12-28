@@ -1,6 +1,6 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {ArrowCounterClockwise,ArrowsClockwise,CaretLeft,CaretRight,Check,CloudArrowDown,
-  DotsThree,DropHalfBottom,Pause,Play,Plus,PushPin,Quotes,TextAa,TextT,Trash,X} from '@phosphor-icons/react'
+  DotsThree,DropHalfBottom,Pause,Play,Plus,PushPin,Quotes,RocketLaunch,TextAa,TextT,Trash,X} from '@phosphor-icons/react'
 import {CatReminder,ReminderAvatar,Sticker} from './Doodles'
 import {Decoration,host,Icon} from './Paper'
 import {FontSample} from './FontPicker'
@@ -232,12 +232,32 @@ function ReminderPreview({draft,close}) {
     onClose={close} onOpen={close}/>
 }
 
-export default function Settings({settings,apply,close,legacy}) {
+export default function Settings({settings,apply,close,legacy,notify}) {
   const [draft,edit]=useState(settings)
+  const [savedAutoStart,setSavedAutoStart]=useState(null)
+  const [autoStart,setAutoStart]=useState(null)
+  const [saving,setSaving]=useState(false)
   const [phrase,selectPhrase]=useState(0)
   const [rows,updateRows]=useState([])
   const [sub,show]=useState(null)
   const chooser=useRef(null)
+  const mounted=useRef(true)
+  useEffect(()=>()=>{mounted.current=false},[])
+  useEffect(()=>{
+    if(!host?.autostart)return
+    let active=true
+    host.autostart('status').then(enabled=>{
+      if(!active)return
+      const value=Boolean(enabled)
+      setSavedAutoStart(value)
+      setAutoStart(value)
+    }).catch(()=>{
+      if(!active)return
+      setSavedAutoStart(false)
+      setAutoStart(false)
+    })
+    return ()=>{active=false}
+  },[])
   useEffect(()=>{
     if(!sub)return
     const active=document.activeElement
@@ -254,12 +274,30 @@ export default function Settings({settings,apply,close,legacy}) {
     show('phrases')
   }
   function restore(){set({font:defaults.font,size:defaults.size});show(null)}
-  function dismiss(){if(sub)show(null);else close()}
-  const changed=Object.keys(draft).some(key=>key!=='phrases'&&draft[key]!==settings[key]) ||
+  function dismiss(){if(saving)return;if(sub)show(null);else close()}
+  const autoStartChanged=autoStart!==null&&savedAutoStart!==null&&autoStart!==savedAutoStart
+  const settingsChanged=Object.keys(draft).some(key=>key!=='phrases'&&draft[key]!==settings[key]) ||
     !samePhrases(draft.phrases,settings.phrases) ||
     (sub==='phrases'&&!samePhrases(cleanPhrases(rows),draft.phrases))
-  function save(){
-    if(!changed)return apply(settings)
+  const changed=autoStartChanged||settingsChanged
+  async function save(){
+    if(saving)return
+    if(autoStartChanged&&host?.autostart){
+      setSaving(true)
+      try{
+        const enabled=Boolean(await host.autostart(autoStart?'enable':'disable'))
+        if(!mounted.current)return
+        setSavedAutoStart(enabled)
+        setAutoStart(enabled)
+      }catch{
+        if(!mounted.current)return
+        setSaving(false)
+        notify?.('无法更新开机自动启动设置，请稍后重试')
+        return
+      }
+      setSaving(false)
+    }
+    if(!settingsChanged)return apply(settings)
     apply(draft.phrases?{...draft,phrases:cleanPhrases(draft.phrases)}:draft)
   }
   return <div className="preferences" data-changed={changed} onKeyDown={e=>{
@@ -289,10 +327,16 @@ export default function Settings({settings,apply,close,legacy}) {
         <button className="pref-switch" role="switch" aria-label="提醒动效" title="提醒动效" aria-checked={draft.animate}
           onClick={()=>set({animate:!draft.animate})}><i/></button>
       </div>
+      {host?.autostart&&<label className="pref-line pref-toggle">
+        <RocketLaunch size={18}/><span>开机自动启动</span>
+        <button type="button" className="pref-switch" role="switch" aria-label="开机自动启动" title="开机自动启动"
+          aria-checked={!!autoStart} disabled={autoStart===null||saving}
+          onClick={()=>setAutoStart(v=>!v)}><i/></button>
+      </label>}
     </div>
     <div className="pref-foot" inert={sub?'':undefined}>
-      <button onClick={close}>取消</button>
-      <button className="pref-save" onClick={save}>保存设置</button>
+      <button onClick={close} disabled={saving}>取消</button>
+      <button className="pref-save" onClick={save} disabled={saving}>保存设置</button>
     </div>
     {sub&&<div className="pref-cover" ref={chooser} tabIndex={-1} onPointerDown={e=>{if(e.target===e.currentTarget)show(null)}}>
       {sub==='phrases'?<PhraseEditor rows={rows} update={updateRows} current={phrase} cancel={()=>show(null)}

@@ -43,7 +43,7 @@ export async function connectDesktop() {
   for (const method of ['load','layout','save','gesture','bookmark','popover','window','send','remind']) {
     bridge[method] = ordered(method)
   }
-  for (const method of ['pickImage','openMarkdown','importLegacy','openExternal','update']) {
+  for (const method of ['pickImage','openMarkdown','importLegacy','openExternal','update','autostart']) {
     bridge[method] = input => call(method,input)
   }
   if (role === 'main') document.addEventListener('pointerdown', event => {

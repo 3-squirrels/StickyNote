@@ -200,7 +200,7 @@ function App({data}) {
     </div>
     {panel&&<div className="overlay" onPointerDown={e=>{if(e.target===e.currentTarget)close()}}>
       <section role="dialog" aria-label={labels[panel]} className={panel==='settings'?'dialog pref-dialog':'dialog frost note-list'}>
-        {panel==='settings'?<Settings settings={settings} close={close} apply={settings=>{update({settings});close()}} legacy={legacy}/>:
+        {panel==='settings'?<Settings settings={settings} close={close} apply={settings=>{update({settings});close()}} legacy={legacy} notify={info}/>:
           <NoteList key={panel} {...{panel,notes,settings,patch,close}} show={reveal}/>}
       </section>
     </div>}

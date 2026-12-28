@@ -316,7 +316,7 @@ impl Studio {
                         x: self.anchor.right() - 434,
                         y: self.anchor.y,
                         width: 434,
-                        height: 552,
+                        height: 580,
                     },
                     screen.area,
                     1,

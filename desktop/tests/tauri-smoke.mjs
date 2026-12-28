@@ -81,6 +81,10 @@ async function exercise() {
         return (rect.left>=paper.right || rect.right<=paper.left) && rect.left>=0 && rect.right<=innerWidth
       },'menu outside paper')
       await click('.mini-menu [aria-label="设置"]')
+      const prefDialog = await el('.pref-dialog')
+      const autoStart = await el('.preferences [role="switch"][aria-label="开机自动启动"]:not(:disabled)')
+      check(autoStart.getAttribute('aria-checked') === 'true','auto-start defaults to enabled')
+      await wait(() => prefDialog.scrollHeight <= prefDialog.clientHeight + 1,'settings dialog fits without scrolling')
       for (const [name,scene] of [['比奇堡家族','.bikini-scene'],['月光引航','.moon-scene']]) {
         await click('.pref-character')
         await click(`.character-options [aria-label="${name}"]`)
@@ -92,8 +96,20 @@ async function exercise() {
       }
       await click('.pref-character')
       await click('.character-options [aria-label="圣诞老人"]')
+      autoStart.click()
+      await wait(() => autoStart.getAttribute('aria-checked') === 'false','toggle auto-start off')
       await click('.pref-save')
       await wait(async () => (await host.load()).settings.character === 'santa','save reminder character')
+      check(await host.autostart('status') === false,'save auto-start disabled')
+      await click('[aria-label="打开菜单"]')
+      await click('.mini-menu [aria-label="设置"]')
+      const autoStartReopened = await el('.preferences [role="switch"][aria-label="开机自动启动"]:not(:disabled)')
+      check(autoStartReopened.getAttribute('aria-checked') === 'false','reopened auto-start stays disabled')
+      autoStartReopened.click()
+      await wait(() => autoStartReopened.getAttribute('aria-checked') === 'true','toggle auto-start on before cancel')
+      await click('.pref-foot button:first-child')
+      await wait(() => !document.querySelector('.preferences'),'close settings after cancel')
+      check(await host.autostart('status') === false,'cancel keeps auto-start disabled')
       await el('.mini-window .snow-toggle[aria-pressed="false"]')
       await report('editor')
       const opened = new Promise(resolve => host.subscribe(event => {

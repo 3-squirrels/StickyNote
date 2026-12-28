@@ -86,7 +86,7 @@
 .paper-indicators button[aria-pressed=true]:after{background:#cf9c39}
 .paper-indicators button[aria-current=true]:after{background:#151411}
 .pref-controls{padding:1px 15px;border-radius:17px;background:var(--paper-white);border:1px solid white;box-shadow:0 2px 4px #3b241006}
-.pref-line{width:100%;height:45px;gap:10px;text-align:left;position:relative;font-weight:500;font-size:13px;white-space:nowrap}
+.pref-line{width:100%;height:42px;gap:10px;text-align:left;position:relative;font-weight:500;font-size:13px;white-space:nowrap}
 .pref-line+.pref-line:before{content:"";position:absolute;top:0;left:28px;right:0;height:1px;background:var(--line-soft)}
 .pref-line>svg{color:#201d19;flex:none}
 .pref-line>span:nth-child(2){margin-right:auto}
@@ -116,7 +116,10 @@ button.pref-line:hover .pref-current,.pref-current svg{color:var(--button)}
 .character-options span{display:block;width:min(54px,13vw);aspect-ratio:1;margin:0 auto 5px}
 .try-cat{gap:4px;padding:4px 9px;border-radius:20px;font-size:12px;color:var(--ink);background:#fff399;margin-right:6px}
 .try-cat:hover{background:var(--accent)}
+.pref-toggle{cursor:pointer}
+.pref-toggle:has(button:disabled){cursor:default}
 .pref-switch{width:36px;height:21px;border-radius:15px;padding:2px;background:#dbd6d3;transition:background .22s}
+.pref-switch:disabled{opacity:.5}
 .pref-switch i{display:block;background:white;width:17px;height:17px;border-radius:50%;box-shadow:0 1px 3px #3b24162b;transition:transform .22s}
 .pref-switch[aria-checked=true]{background:var(--button)}
 .pref-switch[aria-checked=true] i{transform:translateX(15px)}
