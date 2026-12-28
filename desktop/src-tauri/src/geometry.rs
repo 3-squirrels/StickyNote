@@ -32,6 +32,36 @@ impl Rect {
     }
 }
 
+pub const LEFT_TAB_GUTTER: i32 = 48;
+
+pub fn with_left_tabs(base: Rect, area: Rect, enabled: bool) -> Rect {
+    let base = fit(base, area, 288, 252);
+    if !enabled {
+        return base;
+    }
+    fit(
+        Rect {
+            x: base.x.saturating_sub(LEFT_TAB_GUTTER),
+            width: base.width.saturating_add(LEFT_TAB_GUTTER),
+            ..base
+        },
+        area,
+        288 + LEFT_TAB_GUTTER,
+        252,
+    )
+}
+
+pub fn strip_left_tabs(frame: Rect, enabled: bool) -> Rect {
+    if !enabled {
+        return frame;
+    }
+    Rect {
+        x: frame.x.saturating_add(LEFT_TAB_GUTTER),
+        width: frame.width.saturating_sub(LEFT_TAB_GUTTER).max(288),
+        ..frame
+    }
+}
+
 pub fn fit(rect: Rect, area: Rect, min_width: i32, min_height: i32) -> Rect {
     // Even the minimum editor size may be larger than a small work area.
     let width = rect.width.max(min_width).min(area.width);
@@ -589,6 +619,20 @@ mod tests {
         assert!(!retreat_hit(-977, -810, note, halfway));
         assert!(!retreat_hit(-900, -851, note, halfway));
         assert!(!retreat_hit(-900, -810, note, 0));
+    }
+
+    #[test]
+    fn left_tabs_gutter_expands_left_and_round_trips_base_bounds() {
+        let area = rect(0, 0, 1440, 900);
+        let base = rect(400, 100, 328, 324);
+        assert_eq!(with_left_tabs(base, area, false), base);
+        let expanded = with_left_tabs(base, area, true);
+        assert_eq!(expanded, rect(400 - LEFT_TAB_GUTTER, 100, 328 + LEFT_TAB_GUTTER, 324));
+        assert_eq!(strip_left_tabs(expanded, true), base);
+        assert_eq!(strip_left_tabs(base, false), base);
+        let near_edge = with_left_tabs(rect(10, 100, 328, 324), area, true);
+        assert_eq!(near_edge.x, 0);
+        assert_eq!(near_edge.width, 328 + LEFT_TAB_GUTTER);
     }
 
     #[test]

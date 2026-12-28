@@ -29,13 +29,14 @@ function App({data}) {
   const front=visible.find(n=>n.id===state.front)
   const folded=!front&&!error&&!toast
   const mode=tab||panel?'panel':'mini'
+  const showLeftTabs=settings.leftTabs!==false
   function go(next) {
     setTab(next)
     if(next)visit(v=>v[next]?v:{...v,[next]:true})
   }
   useLayoutEffect(()=>{
-    host?.layout?.({mode,id:front?.id,locked:!!front?.locked,top:!!front?.top,folded})
-  },[mode,front?.id,front?.locked,front?.top,folded])
+    host?.layout?.({mode,id:front?.id,locked:!!front?.locked,top:!!front?.top,folded,leftTabs:showLeftTabs})
+  },[mode,front?.id,front?.locked,front?.top,folded,showLeftTabs])
   const top=useRef(100000)
   const history=useRef(), status=useRef(),revision=useRef(0)
   const current=useRef(state)
@@ -53,21 +54,130 @@ function App({data}) {
   function bring(id){order(o=>({...o,[id]:++top.current}))}
   function update(p){setState(s=>({...s,...p}))}
   function change(fn){setState(s=>({...s,notes:fn(s.notes)}))}
+  function topActive(s) {
+    if(s.front)return null
+    return s.notes.find(n=>!n.deleted&&!n.sample&&!n.archived&&n.hidden==='top')||null
+  }
+  function activeRect(s) {
+    if(host)return null
+    const active=s.notes.find(n=>n.id===s.front)||topActive(s)
+    return active?.browserRect||active?.autoRect||null
+  }
+  function clearTopDocked(notes,keepId) {
+    return notes.map(n=>n.id!==keepId&&n.hidden==='top'?{...n,hidden:null,archived:true}:n)
+  }
   function patch(id,p,origin) {
+    const single=current.current.settings.leftTabs!==false
+    const wasFront=current.current.front===id
+    const wasTop=!wasFront&&topActive(current.current)?.id===id
     setState(s=>{
-      const notes=changeNote(s.notes,id,p)
-      if(!origin?.seq)return {...s,notes}
+      let notes=changeNote(s.notes,id,p)
+      let front=s.front
+      const deletingActive=p.deleted&&s.settings?.leftTabs!==false&&(s.front===id||(!s.front&&topActive(s)?.id===id))
+      if(deletingActive){
+        const stayTop=!s.front&&topActive(s)?.id===id
+        const pool=s.notes.filter(n=>!n.deleted&&!n.sample&&(!n.hidden||(stayTop&&n.id===id)))
+        const idx=pool.findIndex(n=>n.id===id)
+        const fallback=idx>=0?(pool[idx+1]||pool[idx-1]):null
+        if(fallback){
+          const rect=activeRect(s)
+          notes=changeNote(notes,fallback.id,{
+            archived:false,
+            hidden:stayTop?'top':null,
+            ...(rect?{browserRect:rect}:{})
+          })
+          if(!stayTop)front=fallback.id
+        }
+      }
+      if(!origin?.seq)return {...s,notes,front}
       // Acknowledgements live only for this session. Child editors reapply
       // their unacknowledged changes when receiving an older snapshot.
       const {source,seq}=origin
       const acks={...s.acks,[id]:{...s.acks?.[id],[source]:seq}}
-      return {...s,notes,acks}
+      return {...s,notes,front,acks}
     })
-    if(p.deleted)info('便签已移到回收站',()=>patch(id,{deleted:false}))
+    if(p.deleted){
+      info('便签已移到回收站',()=>{
+        if(single&&(wasFront||wasTop)){
+          setState(s=>{
+            const rect=activeRect(s)
+            const inTop=wasTop&&!s.front
+            const base=clearTopDocked(s.notes,id)
+            return {
+              ...s,
+              notes:changeNote(base,id,{deleted:false,archived:false,hidden:inTop?'top':null,...(rect?{browserRect:rect}:{})}),
+              front:inTop?null:id
+            }
+          })
+          go(0);close()
+          bring(id)
+          setFocus({noteId:id})
+        }else if(single){
+          patch(id,{deleted:false,archived:true})
+        }else{
+          patch(id,{deleted:false})
+        }
+      })
+    }
     if(p.locked!=null)info(p.locked?'已固定位置':'已解除固定')
-    if(p.archived)info('已收起，可在「全部便签」中找回',()=>patch(id,{archived:false}))
+    if(p.archived){
+      info('已收起，可在「全部便签」中找回',()=>{
+        if(single){
+          setState(s=>{
+            const rect=activeRect(s)
+            return {...s,notes:changeNote(s.notes,id,{archived:false,hidden:null,...(rect?{browserRect:rect}:{})}),front:id}
+          })
+          go(0);close()
+          bring(id)
+          setFocus({noteId:id})
+        }else{
+          patch(id,{archived:false})
+        }
+      })
+    }
+  }
+  function switchTo(id,line) {
+    const target=current.current.notes.find(n=>n.id===id&&!n.deleted)
+    if(!target)return
+    if(target.id===current.current.front&&isVisible(target)){
+      go(0);close()
+      host?.window('show')
+      bring(target.id)
+      setFocus({noteId:target.id,line})
+      return
+    }
+    const dockedTop=topActive(current.current)
+    if(dockedTop){
+      go(0);close()
+      if(dockedTop.id===id){
+        setFocus({noteId:id,line})
+        return
+      }
+      setState(s=>{
+        const rect=activeRect(s)
+        const base=clearTopDocked(s.notes,id)
+        const notes=changeNote(base,id,{hidden:'top',deleted:false,archived:false,...(rect?{browserRect:rect}:{})})
+        return {...s,notes,front:null}
+      })
+      bring(id)
+      setFocus({noteId:id,line})
+      return
+    }
+    go(0);close()
+    setState(s=>{
+      const rect=activeRect(s)
+      const base=clearTopDocked(s.notes,id)
+      const notes=changeNote(base,id,{hidden:null,deleted:false,archived:false,...(rect?{browserRect:rect}:{})})
+      return {...s,notes,front:id}
+    })
+    bring(id)
+    setFocus({noteId:id,line})
   }
   function restoreBookmark(id) {
+    if(current.current.settings.leftTabs!==false){
+      switchTo(id)
+      return
+    }
     // The first restored note shares the main window with the planner and settings.
     if(!current.current.front){go(0);close()}
     patch(id,{hidden:null,archived:false})
@@ -75,12 +185,62 @@ function App({data}) {
     setFocus({noteId:id})
   }
   function reveal(n,line) {
+    if(current.current.settings.leftTabs!==false){
+      go(0);close()
+      const dockedTop=topActive(current.current)
+      setState(s=>{
+        const rect=activeRect(s)
+        const inTop=!!topActive(s)
+        const base=clearTopDocked(s.notes,n.id)
+        const notes=changeNote(base,n.id,{hidden:inTop?'top':null,deleted:false,archived:false,...(rect?{browserRect:rect}:{})})
+        return {...s,notes,front:inTop?null:n.id}
+      })
+      if(!dockedTop && n.id===current.current.front && isVisible(n)) host?.window('show')
+      bring(n.id)
+      setFocus({noteId:n.id,line})
+      return
+    }
     go(0);close()
     if(n.deleted||n.hidden||n.archived)patch(n.id,{hidden:null,deleted:false,archived:false})
     bring(n.id)
     setFocus({noteId:n.id,line})
   }
+  function focusNote(id) {
+    if(current.current.settings.leftTabs!==false){
+      switchTo(id)
+      return
+    }
+    const target=current.current.notes.find(n=>n.id===id&&!n.deleted)
+    if(!target)return
+    if(target.id===current.current.front&&isVisible(target)){
+      go(0);close()
+      host?.window('show')
+      bring(target.id)
+      setFocus({noteId:target.id})
+      return
+    }
+    if(isVisible(target)){
+      bring(target.id)
+      setFocus({noteId:target.id})
+      return
+    }
+    reveal(target)
+  }
   function create(desktop=false) {
+    if(current.current.settings.leftTabs!==false){
+      const inTop=!!topActive(current.current)
+      const n=newNote(current.current.settings.paper,inTop?{hidden:'top'}:{})
+      setState(s=>{
+        const stayTop=!!topActive(s)
+        const rect=activeRect(s)
+        const created={...n,hidden:stayTop?'top':null,...(rect?{browserRect:rect}:{})}
+        return {...s,notes:[...clearTopDocked(s.notes,n.id),created],front:stayTop?null:n.id}
+      })
+      go(0);close()
+      bring(n.id)
+      setFocus({noteId:n.id})
+      return
+    }
     const n=newNote(current.current.settings.paper)
     change(all=>[...all,n])
     if(!desktop){go(0);close()}
@@ -139,6 +299,8 @@ function App({data}) {
         if(a.tab===1||a.tab===2)go(a.tab)
       }
       if(a.type==='focus-item')openReminder(a)
+      if(a.type==='focus-note')focusNote(a.id)
+      if(a.type==='patch-tab')patch(a.id,a.patch)
       if(a.type==='poll-reminders')poll()
       if(a.type==='patch-note')patch(a.id,a.patch,a)
       if(a.type==='save-error')failed(true)
@@ -173,7 +335,14 @@ function App({data}) {
     window.addEventListener('keydown',key)
     return ()=>{off?.();clearInterval(t);window.removeEventListener('keydown',key);window.removeEventListener('hashchange',hash)}
   },[])
-  const controls={create,patch,settings,go,open,focus}
+  const tabNotes=notes.filter(n=>!n.deleted&&!n.sample)
+  const controls={
+    create,patch,settings,go,open,focus,
+    tabs:tabNotes,
+    onSelectTab:focusNote,
+    onColorTab:(id,tabColor)=>patch(id,{tabColor}),
+    onDeleteTab:id=>patch(id,{deleted:true,hidden:null})
+  }
   return <main className={'app mode-'+mode+(host?' is-host':' in-browser')} style={{'--note-font':face(settings.font),'--note-size':Math.max(15,settings.size-6)+'px'}}>
     <div className="mini-stage" hidden={mode!=='mini'}
       onDoubleClick={!host&&!front?()=>create():undefined}>
@@ -216,18 +385,25 @@ function Child({data}) {
   const [edge,setEdge]=useState(data.edge)
   const [focus,setFocus]=useState({noteId:data.note?.id,line:data.focusLine})
   const pending=useRef([]), serial=useRef(0), source=useRef(crypto.randomUUID())
-  const {settings,note,notes,due}=value
+  const noteIdRef=useRef(data.note?.id)
+  const {settings,note,notes,due,tabs}=value
+  noteIdRef.current=note?.id
   useEffect(()=>host.subscribe(a=>{
     if(a.type==='top-edge')setEdge(a.edge)
-    if(a.type==='focus-line')setFocus({noteId:host.id,line:a.id})
+    if(a.type==='focus-line')setFocus({noteId:noteIdRef.current||host.id,line:a.id})
     if(a.type!=='sync')return
     const next=a.data
+    const prevId=noteIdRef.current
     pending.current=pending.current.filter(p=>p.seq>(next.acks?.[p.id]?.[source.current]||0))
     sync(pending.current.reduce((s,p)=>patched(s,p.id,p.patch),next))
+    if(next.note?.id&&next.note.id!==prevId){
+      noteIdRef.current=next.note.id
+      setFocus({noteId:next.note.id,line:next.focusLine})
+    }
   }),[])
   const close=()=>host.window('close')
   function patched(s,id,p) {
-    return s.note?{...s,note:{...s.note,...p}}:{...s,notes:changeNote(s.notes,id,p)}
+    return s.note?(s.note.id===id?{...s,note:{...s.note,...p}}:s):{...s,notes:changeNote(s.notes,id,p)}
   }
   function patch(id,p) {
     const event={type:'patch-note',id,patch:p,seq:++serial.current,source:source.current}
@@ -241,6 +417,10 @@ function Child({data}) {
     onExpand={(expand,width)=>host.bookmark({expand,width})} onOpen={n=>host.bookmark({open:n.id})}/>
   const navigate=options=>host.send({type:'navigate',...options})
   return <DockMini note={note} edge={edge} shown={!edge} patch={patch} settings={settings} focus={focus}
+    tabs={tabs}
+    onSelectTab={id=>host.send({type:'focus-note',id})}
+    onColorTab={(id,tabColor)=>id===note.id?patch(id,{tabColor}):host.send({type:'patch-tab',id,patch:{tabColor}})}
+    onDeleteTab={id=>id===note.id?patch(id,{deleted:true,hidden:null}):host.send({type:'patch-tab',id,patch:{deleted:true,hidden:null}})}
     create={()=>host.send({type:'new-note',desktop:true})} go={tab=>navigate({tab})}
     open={panel=>navigate({panel})}/>
 }

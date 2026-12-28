@@ -86,7 +86,7 @@
 .paper-indicators button[aria-pressed=true]:after{background:#cf9c39}
 .paper-indicators button[aria-current=true]:after{background:#151411}
 .pref-controls{padding:1px 15px;border-radius:17px;background:var(--paper-white);border:1px solid white;box-shadow:0 2px 4px #3b241006}
-.pref-line{width:100%;height:42px;gap:10px;text-align:left;position:relative;font-weight:500;font-size:13px;white-space:nowrap}
+.pref-line{width:100%;height:41px;gap:10px;text-align:left;position:relative;font-weight:500;font-size:13px;white-space:nowrap}
 .pref-line+.pref-line:before{content:"";position:absolute;top:0;left:28px;right:0;height:1px;background:var(--line-soft)}
 .pref-line>svg{color:#201d19;flex:none}
 .pref-line>span:nth-child(2){margin-right:auto}

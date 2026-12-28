@@ -3,6 +3,7 @@ import {createPortal} from 'react-dom'
 import {ArrowLeft, BookOpenText, CalendarDots, DotsSix, DotsThree, ArrowsOutSimple, GearSix,
   Archive, ImageSquare, LockKey, LockKeyOpen, MagnifyingGlass, Plus, PushPin, Recycle, SidebarSimple, Trash, X} from '@phosphor-icons/react'
 import {Paper,Icon,host,addPhoto} from './Paper'
+import LeftTabs from './LeftTabs'
 import {useSidePanel} from './useSidePanel'
 import {clamp} from './model'
 import {edgeHeight,topEdges} from './topEdges.mjs'
@@ -149,7 +150,8 @@ export function BrowserTopDock({notes,...props}) {
   const cards=notes.map(note=>({note,bounds:fitCard({...dimensions,left:(innerWidth-dimensions.width)/2,
     ...(note.browserRect||note.autoRect),top:0})}))
   const edges=topEdges(cards.map(({note,bounds})=>({id:note.id,x:bounds.left,width:bounds.width})))
-  return cards.map(({note,bounds})=><TopNote key={note.id} note={note} bounds={bounds}
+  const single=props.settings?.leftTabs!==false&&cards.length===1
+  return cards.map(({note,bounds})=><TopNote key={single?'tabbed-top':note.id} note={note} bounds={bounds}
     edge={edges.get(note.id)} {...props}/>)
 }
 
@@ -232,13 +234,14 @@ function TopNote({note,bounds,edge,...props}) {
   </div>
 }
 
-export function Mini({note,create,patch,settings,go,open,focus,bounds,zIndex,raise,onMoving,hold,windowRef}) {
+export function Mini({note,create,patch,settings,go,open,focus,bounds,zIndex,raise,onMoving,hold,windowRef,tabs,onSelectTab,onColorTab,onDeleteTab}) {
   const [pos,move]=useState(null)
+  const showTabs=settings?.leftTabs!==false&&Array.isArray(tabs)&&tabs.length>0
   function start(e) {
     const target=e.target
     const resize=target.closest('.mini-resize')
     if(note.locked||e.button!==0||!e.isPrimary||!e.currentTarget.contains(target))return
-    if(!resize&&target.closest('button:not(.mini-grab),textarea,input,select,a,.tools,.sticker-edit,.mini-menu,.photo,.paper-pop'))return
+    if(!resize&&target.closest('button:not(.mini-grab),textarea,input,select,a,.tools,.sticker-edit,.mini-menu,.photo,.paper-pop,.note-tabs,.tab-menu,.note-tab-quick'))return
     // Leave a scrollbar drag to the paper, without disabling drags on blank space.
     if(target.matches('.writing')&&e.clientX-target.getBoundingClientRect().left>=target.clientWidth)return
     e.preventDefault()
@@ -276,8 +279,10 @@ export function Mini({note,create,patch,settings,go,open,focus,bounds,zIndex,rai
       patch(note.id,{hidden,browserRect:sideDock?bounds:result})
     }
   }
-  return <div ref={windowRef} className={'mini-window'+(host?' native':'')}
+  return <div ref={windowRef} className={'mini-window'+(host?' native':'')+(showTabs?' has-left-tabs':'')}
     style={host?undefined:{...(pos||bounds),zIndex}} onPointerDownCapture={raise} onPointerDown={start}>
+    {showTabs&&<LeftTabs tabs={tabs} activeId={note.id} onSelect={onSelectTab} onColor={onColorTab}
+      onDelete={onDeleteTab} onCreate={()=>create()} hold={hold}/>}
     <Paper key={note.id} note={note} patch={p=>patch(note.id,p)} settings={settings}
       focus={focus?.noteId===note.id?focus:null} mini={{open,go,hold}}>
       <div className="mini-top">

@@ -15,7 +15,22 @@ export const reminderCharacters = {
   orange:'橘子糖',bean:'小豆泥',jelly:'果冻',guo:'锅小酥',santa:'圣诞老人',
   bikini:'比奇堡家族',moon:'月光引航'
 }
-export const defaults = {paper:'butter',font:'maoken',size:26,opacity:95,animate:true,character:'orange'}
+export const tabColors = {
+  sun:{label:'暖黄',bg:'#ffe785',edge:'#dfa834',ink:'#4c3810'},
+  coral:{label:'蜜桃',bg:'#ffc9b5',edge:'#de8366',ink:'#5a2718'},
+  blush:{label:'樱粉',bg:'#ffd0de',edge:'#d97f9b',ink:'#592236'},
+  mint:{label:'薄荷',bg:'#c5ead2',edge:'#6eb089',ink:'#1d4430'},
+  sky:{label:'晴空',bg:'#c5e2fb',edge:'#6fa4d4',ink:'#1b3b57'},
+  lilac:{label:'香芋',bg:'#ddd1fa',edge:'#9a84d1',ink:'#36275c'},
+  sage:{label:'抹茶',bg:'#d9e7b2',edge:'#92a856',ink:'#374518'},
+  sand:{label:'燕麦',bg:'#e8dfd3',edge:'#ae9f8c',ink:'#42382e'}
+}
+const paperTabColors = {
+  butter:'sun',paw:'blush',grid:'sage',tape:'coral',ruled:'sky',ticket:'sand',glass:'lilac'
+}
+export const tabColorFor = note =>
+  Object.hasOwn(tabColors,note?.tabColor) ? note.tabColor : (paperTabColors[note?.style] || 'sun')
+export const defaults = {paper:'butter',font:'maoken',size:26,opacity:95,animate:true,character:'orange',leftTabs:true}
 export function cleanPhrases(lines) {
   return Array.isArray(lines) ? lines.filter(line=>typeof line==='string' && line.trim()) : []
 }
@@ -74,16 +89,26 @@ export function initial() {
 }
 export const isVisible = n => !n.deleted && !n.hidden && !n.archived
 
-// The main mini window owns one note. Only the other active notes need a
-// separate desktop window. Preserve identities on ordinary text edits.
+// The main mini window owns one note. In tabbed mode (leftTabs !== false),
+// non-front notes stay archived behind the left tabs so creating or switching
+// flips pages in place without opening extra desktop windows. When leftTabs is
+// disabled, other active notes open as independent desktop windows.
 export function normalizeDesktop(state) {
   const {notes}=state
+  const single=state.settings?.leftTabs!==false
   const primary=notes.find(n=>n.id===state.front && isVisible(n)) ||
     notes.find(n=>isVisible(n) && !n.desktop) || notes.find(isVisible)
   const front=primary?.id ?? null
   let next=notes
   notes.forEach((note,i)=>{
     if(note.deleted || note.hidden) return
+    if(single){
+      const archived=note!==primary
+      if(note.desktop===false && note.archived===archived) return
+      if(next===notes) next=notes.slice()
+      next[i]={...note,desktop:false,archived}
+      return
+    }
     const desktop=!note.archived && note!==primary
     if(note.desktop===desktop) return
     if(next===notes) next=notes.slice()
@@ -126,6 +151,7 @@ export function prepareStudio(data) {
     if(!Array.isArray(settings.phrases)||phrases.length!==settings.phrases.length) settings={...settings,phrases}
   }
   if(!Object.hasOwn(reminderCharacters,settings.character)) settings={...settings,character:defaults.character}
+  if(typeof settings.leftTabs!=='boolean') settings={...settings,leftTabs:defaults.leftTabs}
   if(Object.hasOwn(settings,'wall')) {
     const {wall,...current}=settings
     settings=current

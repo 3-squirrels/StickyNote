@@ -41,6 +41,34 @@ async function exercise() {
       await el('.mode-mini .mini-window')
       const state = await wait(async () => (await host.load())?.front && host.load(),'initial snapshot')
       check(state.notes.length === 1 && !state.notes[0].text,'fresh isolated profile')
+      check(state.settings.leftTabs === true,'left tabs default enabled')
+      const firstTab = await el('.note-tabs .note-tab[aria-current="true"]')
+      firstTab.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))
+      const tabMenu = await el('.tab-menu')
+      tabMenu.querySelector('[aria-label="薄荷"]').click()
+      await wait(async () => (await host.load()).notes[0].tabColor === 'mint','save left tab color')
+      check(firstTab.dataset.color === 'mint','left tab reflects chosen color')
+      // Creating a note in tabbed mode switches pages in place without spawning a child window or moving the window.
+      const beforeAdd = {x:screenX,y:screenY,w:innerWidth,h:innerHeight}
+      await click('.note-tabs .note-tab-add')
+      await wait(async () => {
+        const s = await host.load()
+        return s.notes.length === 2 && s.front === s.notes[1].id && s.notes[0].archived && !s.notes[1].desktop
+      },'in-place new tab from left rail')
+      check(document.querySelectorAll('.note-tabs .note-tab').length === 2,'two tabs after in-place add')
+      check(Math.abs(screenX-beforeAdd.x)<=1 && Math.abs(screenY-beforeAdd.y)<=1 &&
+        Math.abs(innerWidth-beforeAdd.w)<=1 && Math.abs(innerHeight-beforeAdd.h)<=1,'in-place add keeps window bounds')
+      document.querySelectorAll('.note-tabs .note-tab')[0].click()
+      await wait(async () => {
+        const s = await host.load()
+        return s.front === s.notes[0].id && !s.notes[0].archived && s.notes[1].archived
+      },'switch back to first tab in place')
+      const tempTab = document.querySelectorAll('.note-tabs .note-tab')[1]
+      tempTab.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))
+      const removeMenu = await el('.tab-menu')
+      removeMenu.querySelector('.tab-menu-action.danger').click()
+      await wait(async () => (await host.load()).notes[1]?.deleted === true,'delete temporary tab')
+      check(document.querySelectorAll('.note-tabs .note-tab').length === 1,'deleted tab removed from rail')
       check((await document.fonts.load('20px '+state.settings.font)).length,'handwriting font')
       await host.gesture({action:'resize',x:100,y:200})
       await host.gesture({action:'end',x:140,y:250})
@@ -105,11 +133,21 @@ async function exercise() {
       await click('.mini-menu [aria-label="设置"]')
       const autoStartReopened = await el('.preferences [role="switch"][aria-label="开机自动启动"]:not(:disabled)')
       check(autoStartReopened.getAttribute('aria-checked') === 'false','reopened auto-start stays disabled')
+      const leftTabsToggle = await el('.preferences [role="switch"][aria-label="左侧索引标签"]')
+      check(leftTabsToggle.getAttribute('aria-checked') === 'true','left tabs toggle defaults to on')
       autoStartReopened.click()
       await wait(() => autoStartReopened.getAttribute('aria-checked') === 'true','toggle auto-start on before cancel')
       await click('.pref-foot button:first-child')
       await wait(() => !document.querySelector('.preferences'),'close settings after cancel')
       check(await host.autostart('status') === false,'cancel keeps auto-start disabled')
+      // Toggle left tabs off to exercise independent multi-window child mode.
+      await click('[aria-label="打开菜单"]')
+      await click('.mini-menu [aria-label="设置"]')
+      const toggleOff = await el('.preferences [role="switch"][aria-label="左侧索引标签"]')
+      toggleOff.click()
+      await wait(() => toggleOff.getAttribute('aria-checked') === 'false','toggle left tabs off')
+      await click('.pref-save')
+      await wait(() => !document.querySelector('.note-tabs'),'left tabs hidden when disabled')
       await el('.mini-window .snow-toggle[aria-pressed="false"]')
       await report('editor')
       const opened = new Promise(resolve => host.subscribe(event => {
@@ -136,11 +174,59 @@ async function exercise() {
       check(await host.save({...saved,notes:[...saved.notes,...tabs]}),'three adjacent tabs')
       await reopened
       await host.save(saved)
+      // Re-enable left tabs and verify the independent child collapses cleanly into the single tabbed window.
+      await click('[aria-label="打开菜单"]')
+      await click('.mini-menu [aria-label="设置"]')
+      const toggleOn = await el('.preferences [role="switch"][aria-label="左侧索引标签"]')
+      toggleOn.click()
+      await wait(() => toggleOn.getAttribute('aria-checked') === 'true','toggle left tabs on')
+      await click('.pref-save')
+      await wait(() => document.querySelectorAll('.note-tabs .note-tab').length === 2,'left tabs restored with two active notes')
+      await wait(async () => {
+        const s = await host.load()
+        const restoredNote = s.notes.find(n => n.title === 'restored')
+        return s.settings.leftTabs === true && restoredNote && !restoredNote.desktop && restoredNote.archived
+      },'re-enabling left tabs collapses child into tab')
+      // Top-docked in tabbed mode: clicking "+" and switching tabs reuses the top-docked frame in place.
+      const topSwitched = new Promise(resolve => host.subscribe(event => {
+        if (event.type === 'patch-note' && event.patch?.title === 'top-switched') resolve()
+      }))
+      await click('.mini-top [data-dock="top"]')
+      await wait(async () => (await host.load()).notes[0].hidden === 'top','dock first note to top in tabbed mode')
+      await host.window({focusNote: state.notes[0].id})
+      await topSwitched
+      await wait(async () => (await host.load()).front === state.notes[0].id && !(await host.load()).notes[0].hidden,'undock after top tabbed switch')
       await report('main')
       await host.window('quit')
     } else if (role === 'note') {
+      const initial = await host.load()
+      if (initial.settings?.leftTabs !== false && initial.note?.hidden === 'top') {
+        await el('.mini-window .note-tabs .note-tab[aria-current="true"]')
+        const firstId = initial.note.id
+        const beforeTop = {x:screenX,y:screenY,w:innerWidth,h:innerHeight}
+        document.querySelectorAll('.note-tabs .note-tab')[1].click()
+        await wait(async () => (await host.load()).note.title === 'restored','top-docked in-place switch to second tab')
+        check(Math.abs(screenX-beforeTop.x)<=1 && Math.abs(screenY-beforeTop.y)<=1 &&
+          Math.abs(innerWidth-beforeTop.w)<=1 && Math.abs(innerHeight-beforeTop.h)<=1,'top-docked tab switch keeps exact bounds')
+        await click('.note-tabs .note-tab-add')
+        await wait(async () => {
+          const cur = (await host.load()).note
+          return cur.id !== firstId && cur.title === '' && cur.hidden === 'top'
+        },'top-docked in-place add keeps top-docked frame')
+        check(Math.abs(screenX-beforeTop.x)<=1 && Math.abs(screenY-beforeTop.y)<=1 &&
+          Math.abs(innerWidth-beforeTop.w)<=1 && Math.abs(innerHeight-beforeTop.h)<=1,'top-docked add keeps exact bounds')
+        const addedTab = document.querySelectorAll('.note-tabs .note-tab')[2]
+        addedTab.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))
+        const rm = await el('.tab-menu')
+        rm.querySelector('.tab-menu-action.danger').click()
+        await wait(async () => (await host.load()).note.title === 'restored','deleting active top-docked tab falls back to neighbor')
+        document.querySelectorAll('.note-tabs .note-tab')[0].click()
+        await wait(async () => (await host.load()).note.id === firstId,'switch top-docked frame back to first tab')
+        await host.send({type:'patch-note',id:firstId,patch:{title:'top-switched',hidden:null},source:'top-test',seq:1})
+        return
+      }
       await el('.mini-window')
-      const {note} = await host.load()
+      const {note} = initial
       const source = crypto.randomUUID()
       let seq = 0
       async function edit(patch) {
@@ -391,20 +477,25 @@ try {
   const at = id => positions['@bookmark:right:'+id].y
   assert.equal(at('lower')-at('upper'),80)
   assert.equal(at('middle')-at('upper'),40+220)
-  assert.equal(state.notes.length,2)
+  assert.equal(state.notes.length,4)
+  assert.equal(state.notes[1].deleted,true)
+  assert.equal(state.notes[3].deleted,true)
   assert.equal(state.acks,undefined)
-  const [main,other] = state.notes.map(n => positions[n.id])
+  const [main,other] = [state.notes[0],state.notes[2]].map(n => positions[n.id])
   assert.equal(main.height,374)
   assert.ok(main.x !== other.x || main.y !== other.y)
-  assert.equal(state.notes[1].title,'restored')
-  assert.equal(state.notes[1].text,'第一项\n带上礼物')
-  assert.equal(state.notes[1].lineReminders[0],null)
-  assert.equal(state.notes[1].lineReminders[1].minutes,10)
-  assert.equal(state.notes[1].lineReminders[1].sent,true)
+  assert.equal(state.notes[0].title,'top-switched')
+  assert.equal(state.notes[2].title,'restored')
+  assert.equal(state.notes[2].text,'第一项\n带上礼物')
+  assert.equal(state.notes[2].lineReminders[0],null)
+  assert.equal(state.notes[2].lineReminders[1].minutes,10)
+  assert.equal(state.notes[2].lineReminders[1].sent,true)
   assert.equal(state.notes[0].snow,false)
-  assert.equal(state.notes[1].snow,true)
-  assert.deepEqual(state.notes[1].stickers.map(s => s.type),['santa-scarf','santa'])
+  assert.equal(state.notes[2].snow,true)
+  assert.deepEqual(state.notes[2].stickers.map(s => s.type),['santa-scarf','santa'])
+  assert.equal(state.notes[0].tabColor,'mint')
   assert.equal(state.settings.character,'santa')
+  assert.equal(state.settings.leftTabs,true)
   console.log('Tauri desktop smoke passed')
 } finally {
   clearTimeout(timer)

@@ -1,6 +1,6 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {ArrowCounterClockwise,ArrowsClockwise,CaretLeft,CaretRight,Check,CloudArrowDown,
-  DotsThree,DropHalfBottom,Pause,Play,Plus,PushPin,Quotes,RocketLaunch,TextAa,TextT,Trash,X} from '@phosphor-icons/react'
+  DotsThree,DropHalfBottom,Pause,Play,Plus,PushPin,Quotes,RocketLaunch,Tag,TextAa,TextT,Trash,X} from '@phosphor-icons/react'
 import {CatReminder,ReminderAvatar,Sticker} from './Doodles'
 import {Decoration,host,Icon} from './Paper'
 import {FontSample} from './FontPicker'
@@ -327,6 +327,12 @@ export default function Settings({settings,apply,close,legacy,notify}) {
         <button className="pref-switch" role="switch" aria-label="提醒动效" title="提醒动效" aria-checked={draft.animate}
           onClick={()=>set({animate:!draft.animate})}><i/></button>
       </div>
+      <label className="pref-line pref-toggle">
+        <Tag size={18}/><span>左侧索引标签</span>
+        <button type="button" className="pref-switch" role="switch" aria-label="左侧索引标签" title="左侧索引标签"
+          aria-checked={draft.leftTabs!==false}
+          onClick={()=>set({leftTabs:draft.leftTabs===false})}><i/></button>
+      </label>
       {host?.autostart&&<label className="pref-line pref-toggle">
         <RocketLaunch size={18}/><span>开机自动启动</span>
         <button type="button" className="pref-switch" role="switch" aria-label="开机自动启动" title="开机自动启动"

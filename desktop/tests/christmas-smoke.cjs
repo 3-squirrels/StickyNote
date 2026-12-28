@@ -537,7 +537,7 @@ async function run() {
       if (!localStorage.getItem('sticky-v1')) localStorage.setItem('sticky-v1', JSON.stringify(state))
     }, {
       version: 1, front: 'small', books: [], planner: { tasks: [], events: [] },
-      settings: { font: 'system', size: 26, opacity: 95, paper: 'butter', animate: true, character: 'orange' },
+      settings: { font: 'system', size: 26, opacity: 95, paper: 'butter', animate: true, character: 'orange', leftTabs: false },
       notes: [
         { ...note, id: 'small', style: 'butter', browserRect: { left: 72, top: 80, width: 288, height: 252 } },
         { ...note, id: 'large', style: 'grid', browserRect: { left: 440, top: 60, width: 480, height: 376 } }

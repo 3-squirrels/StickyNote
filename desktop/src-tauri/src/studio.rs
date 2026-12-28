@@ -1,7 +1,8 @@
 use crate::frame::{Dock, Drag, Frame};
 use crate::geometry::{
-    bookmark_rect, bookmark_y, fit, place_note, retreat_hit, side_at, top_dock_hit, top_edges,
-    Rect, BOOKMARK_PITCH, BOOKMARK_WIDTH, RETRACT_MS,
+    bookmark_rect, bookmark_y, fit, place_note, retreat_hit, side_at, strip_left_tabs,
+    top_dock_hit, top_edges, with_left_tabs, Rect, BOOKMARK_PITCH, BOOKMARK_WIDTH, LEFT_TAB_GUTTER,
+    RETRACT_MS,
 };
 use crate::screen::Screens;
 use crate::storage::{valid_studio, Store};
@@ -27,6 +28,29 @@ fn coord(v: &Value) -> Option<i32> {
 }
 fn fitted(r: Rect, a: Rect) -> Rect {
     fit(r, a, 288, 252)
+}
+fn fit_note(r: Rect, a: Rect, left_tabs: bool) -> Rect {
+    fit(r, a, if left_tabs { 288 + LEFT_TAB_GUTTER } else { 288 }, 252)
+}
+fn tab_data(state: &Value) -> Vec<Value> {
+    state["notes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|n| n["deleted"] != true && n["sample"] != true)
+        .map(|n| {
+            let short = |v: &Value| text(v).trim().chars().take(48).collect::<String>();
+            json!({
+                "id": n["id"],
+                "title": short(&n["title"]),
+                "text": short(&n["text"]),
+                "style": n["style"],
+                "tabColor": n["tabColor"],
+                "hidden": n["hidden"],
+                "archived": n["archived"] == true,
+            })
+        })
+        .collect()
 }
 fn is_child(note: &Value) -> bool {
     note["sample"] != true
@@ -156,14 +180,15 @@ impl Studio {
             .get(MINI)
             .map(|&r| fitted(r, screens.nearest(r).area))
             .unwrap_or_else(|| place_note(screens.primary().area, &[], INITIAL, None));
+        let main_screen = screens.nearest(anchor);
         let main = Frame::new(
             app,
             "main",
             "main",
             "",
             Value::Null,
-            screens.nearest(anchor),
-            anchor,
+            main_screen,
+            with_left_tabs(anchor, main_screen.area, true),
         )?;
         Ok(Self {
             store,
@@ -190,6 +215,9 @@ impl Studio {
     }
     pub fn empty(&self) -> bool {
         self.layout["mode"] == "mini" && text(&self.layout["id"]).is_empty()
+    }
+    fn left_tabs(&self) -> bool {
+        self.state["settings"]["leftTabs"] != false
     }
 
     fn remember(&mut self, key: &str, r: Rect) {
@@ -277,9 +305,13 @@ impl Studio {
         if self.rejected {
             return Ok(false);
         }
+        let tabs_changed = self.left_tabs() != (data["settings"]["leftTabs"] != false);
         self.pending.acknowledge(&data);
         self.state = data;
         self.dirty.get_or_insert_with(Instant::now);
+        if tabs_changed && self.layout["mode"] == "mini" {
+            self.layout(self.layout.clone(), true)?;
+        }
         self.reconcile(app)?;
         Ok(!self.failed)
     }
@@ -291,10 +323,29 @@ impl Studio {
         }
         let id = text(&next["id"]);
         let changed = self.layout["id"] != next["id"];
-        let resize = force || self.layout["mode"] != next["mode"] || (mini && changed);
+        let left_tabs = if next["leftTabs"].is_boolean() {
+            next["leftTabs"] == true
+        } else {
+            self.left_tabs()
+        };
+        let tabs_changed = self.layout["leftTabs"] != json!(left_tabs);
+        let in_place = mini
+            && left_tabs
+            && self.layout["mode"] == "mini"
+            && !tabs_changed
+            && !force
+            && self.layout["folded"] != true;
+        let resize = force
+            || self.layout["mode"] != next["mode"]
+            || (mini && ((changed && !in_place) || tabs_changed));
         if changed && !id.is_empty() {
-            self.anchor = self.saved(id).unwrap_or(self.anchor);
+            if !left_tabs || self.layout["folded"] == true {
+                self.anchor = self.saved(id).unwrap_or(self.anchor);
+            }
             self.remember(id, self.anchor);
+            if left_tabs {
+                self.remember(MINI, self.anchor);
+            }
         }
         let screen = self.screens.nearest(self.anchor);
         let main = self.frames.get_mut("main").unwrap();
@@ -309,14 +360,14 @@ impl Studio {
         }
         if resize {
             let r = if mini {
-                fitted(self.anchor, screen.area)
+                with_left_tabs(self.anchor, screen.area, left_tabs)
             } else {
                 fit(
                     Rect {
                         x: self.anchor.right() - 434,
                         y: self.anchor.y,
                         width: 434,
-                        height: 580,
+                        height: 616,
                     },
                     screen.area,
                     1,
@@ -325,7 +376,11 @@ impl Studio {
             };
             main.set(screen, r)?;
         }
-        main.win.set_always_on_top(mini && next["top"] == true)?;
+        let want_top = mini && next["top"] == true;
+        let was_top = self.layout["mode"] == "mini" && self.layout["top"] == true;
+        if resize || want_top != was_top {
+            main.win.set_always_on_top(want_top)?;
+        }
         if !folded && (resize || self.layout["folded"] == true || changed) {
             show(&main.win, true);
         }
@@ -336,23 +391,71 @@ impl Studio {
     fn reconcile(&mut self, app: &AppHandle) -> Result<()> {
         let mut active = HashSet::new();
         let mut children = Vec::new();
+        let tabs = tab_data(&self.state);
         for note in self.state["notes"]
             .as_array()
             .into_iter()
             .flatten()
             .filter(|n| is_child(n))
         {
-            active.insert(text(&note["id"]));
-            children.push(
-                json!({"note":note,"settings":self.state["settings"],"acks":self.state["acks"]}),
-            );
+            active.insert(text(&note["id"]).to_owned());
+            children.push(json!({
+                "note": note,
+                "settings": self.state["settings"],
+                "acks": self.state["acks"],
+                "tabs": tabs,
+            }));
         }
-        let stale: Vec<_> = self
+        let mut stale: Vec<_> = self
             .frames
             .iter()
             .filter(|(_, f)| f.role == "note" && !active.contains(f.id.as_str()))
             .map(|(label, _)| label.clone())
             .collect();
+        // In tabbed mode, switching or creating tabs while top-docked swaps the
+        // active note inside the existing top-docked frame in place so the note
+        // stays stationary at its top-edge position without closing or jumping.
+        if self.left_tabs() {
+            let incoming_top: Vec<usize> = children
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| {
+                    p["note"]["hidden"] == "top"
+                        && !self
+                            .frames
+                            .values()
+                            .any(|f| f.role == "note" && f.id == text(&p["note"]["id"]))
+                })
+                .map(|(i, _)| i)
+                .collect();
+            let stale_top = stale
+                .iter()
+                .position(|k| self.frames.get(k).is_some_and(|f| f.dock.is_some()));
+            if incoming_top.len() == 1 {
+                if let Some(pos) = stale_top {
+                    let key = stale.remove(pos);
+                    let new_id = text(&children[incoming_top[0]]["note"]["id"]).to_owned();
+                    let base = {
+                        let f = self.frames.get_mut(&key).unwrap();
+                        f.collapse_popover(true)?;
+                        f.drag = None;
+                        f.id = new_id.clone();
+                        if let Some(d) = &mut f.dock {
+                            if !d.expanded {
+                                d.expanded = true;
+                                d.suppressed = false;
+                                d.left = None;
+                                d.retreat_until = None;
+                                f.update_edge()?;
+                                show(&f.win, true);
+                            }
+                        }
+                        strip_left_tabs(f.bounds(), f.payload["settings"]["leftTabs"] != false)
+                    };
+                    self.remember(&format!("@top:{new_id}"), base);
+                }
+            }
+        }
         for key in stale {
             self.remove(&key)?;
         }
@@ -377,6 +480,7 @@ impl Studio {
     fn note(&mut self, app: &AppHandle, payload: Value) -> Result<()> {
         let id = text(&payload["note"]["id"]).to_owned();
         let top = payload["note"]["hidden"] == "top";
+        let left_tabs = self.left_tabs();
         let saved = self.saved(&id);
         let key = format!("@top:{id}");
         let docked = self.saved(&key);
@@ -388,15 +492,17 @@ impl Studio {
             if f.payload == payload {
                 return Ok(());
             }
+            let prev_left_tabs = f.payload["settings"]["leftTabs"] != false;
             if top != f.dock.is_some() {
                 f.collapse_popover(true)?;
                 f.drag = None;
-                let mut r = if top {
-                    docked.unwrap_or(f.rect)
+                let base = if top {
+                    docked.unwrap_or_else(|| strip_left_tabs(f.rect, prev_left_tabs))
                 } else {
-                    saved.unwrap_or(f.rect)
+                    saved.unwrap_or_else(|| strip_left_tabs(f.rect, prev_left_tabs))
                 };
-                let screen = self.screens.nearest(r);
+                let screen = self.screens.nearest(base);
+                let mut r = with_left_tabs(base, screen.area, left_tabs);
                 if top {
                     r.y = screen.area.y;
                 }
@@ -409,6 +515,16 @@ impl Studio {
                     f.update_edge()?;
                     show(&f.win, true);
                 }
+            } else if prev_left_tabs != left_tabs {
+                f.collapse_popover(true)?;
+                f.drag = None;
+                let base = strip_left_tabs(f.bounds(), prev_left_tabs);
+                let screen = self.screens.nearest(base);
+                let mut r = with_left_tabs(base, screen.area, left_tabs);
+                if top {
+                    r.y = screen.area.y;
+                }
+                f.set(screen, r)?;
             }
             if !top
                 && (f.payload["note"]["top"] != payload["note"]["top"]
@@ -418,7 +534,7 @@ impl Studio {
             }
             f.sync(payload);
             if top {
-                let rect = f.bounds();
+                let rect = strip_left_tabs(f.bounds(), left_tabs);
                 self.remember(&key, rect);
             }
             return Ok(());
@@ -428,35 +544,32 @@ impl Studio {
             self.frames
                 .values()
                 .filter(|f| f.role == "note")
-                .map(Frame::bounds),
+                .map(|f| strip_left_tabs(f.bounds(), left_tabs)),
         );
         let screen = saved
             .map(|r| self.screens.nearest(r))
             .or_else(|| self.screens.cursor(app).map(|p| p.0))
             .unwrap_or(self.screens.primary());
-        let mut r = place_note(screen.area, &occupied, saved.unwrap_or(INITIAL), saved);
+        let mut base = place_note(screen.area, &occupied, saved.unwrap_or(INITIAL), saved);
         if top {
-            r = docked.or(saved).unwrap_or(r);
-            r.y = self.screens.nearest(r).area.y;
+            base = docked.or(saved).unwrap_or(base);
+            base.y = self.screens.nearest(base).area.y;
+        }
+        let screen = self.screens.nearest(base);
+        let mut r = with_left_tabs(base, screen.area, left_tabs);
+        if top {
+            r.y = screen.area.y;
         }
         self.serial += 1;
         let label = format!("note-{}", self.serial);
-        let mut f = Frame::new(
-            app,
-            &label,
-            "note",
-            &id,
-            payload,
-            self.screens.nearest(r),
-            r,
-        )?;
+        let mut f = Frame::new(app, &label, "note", &id, payload, screen, r)?;
         if top {
             f.dock = Some(Dock {
                 suppressed: true,
                 ..Default::default()
             });
         }
-        self.remember(if top { &key } else { &id }, r);
+        self.remember(if top { &key } else { &id }, base);
         show(&f.win, !top && saved.is_none());
         self.frames.insert(label, f);
         Ok(())
@@ -559,6 +672,8 @@ impl Studio {
     }
 
     fn slots(&mut self) -> Result<()> {
+        let left_tabs = self.left_tabs();
+        let gutter = if left_tabs { LEFT_TAB_GUTTER } else { 0 };
         let mut groups: HashMap<(i32, i32), Vec<_>> = HashMap::new();
         for (label, f) in &self.frames {
             if f.dock.is_some() {
@@ -566,11 +681,12 @@ impl Studio {
                 groups
                     .entry((a.x, a.y))
                     .or_default()
-                    .push((label.clone(), f.bounds()));
+                    .push((label.clone(), strip_left_tabs(f.bounds(), left_tabs)));
             }
         }
         for group in groups.values() {
-            for (label, edge) in top_edges(group) {
+            for (label, mut edge) in top_edges(group) {
+                edge.left = edge.left.saturating_add(gutter);
                 let f = self.frames.get_mut(&label).unwrap();
                 let d = f.dock.as_mut().unwrap();
                 if d.edge != edge {
@@ -591,6 +707,7 @@ impl Studio {
         let Some((screen, x, y)) = self.screens.cursor(app) else {
             return Ok(());
         };
+        let left_tabs = self.left_tabs();
         let mut open = None;
         let mut returning = None;
         let mut over_expanded = false;
@@ -609,7 +726,12 @@ impl Studio {
                 if remaining.is_zero() {
                     d.retreat_until = None;
                 } else if f.screen == screen
-                    && retreat_hit(x, y, f.rect, remaining.as_millis() as u64)
+                    && retreat_hit(
+                        x,
+                        y,
+                        strip_left_tabs(f.rect, left_tabs),
+                        remaining.as_millis() as u64,
+                    )
                 {
                     returning = Some(label.clone());
                 }
@@ -656,17 +778,22 @@ impl Studio {
         self.screens = screens;
         self.anchor = fitted(self.anchor, self.screens.nearest(self.anchor).area);
         self.layout(self.layout.clone(), true)?;
+        let left_tabs = self.left_tabs();
         for f in self.frames.values_mut().filter(|f| f.role != "main") {
             f.collapse_popover(true)?;
             let screen = self.screens.nearest(f.rect);
             f.drag = None;
             if f.role == "bookmarks" {
                 f.bookmark(screen, f.preview_width, Some(f.rect.y))?;
-            } else {
-                let mut r = fitted(f.rect, screen.area);
+            } else if f.role == "note" {
+                let base = fitted(strip_left_tabs(f.rect, left_tabs), screen.area);
+                let mut r = with_left_tabs(base, screen.area, left_tabs);
                 if f.dock.is_some() {
                     r.y = screen.area.y;
                 }
+                f.set(screen, r)?;
+            } else {
+                let r = fitted(f.rect, screen.area);
                 f.set(screen, r)?;
             }
         }
@@ -757,6 +884,7 @@ impl Studio {
     fn gesture(&mut self, app: &AppHandle, label: &str, input: Value) -> Result<()> {
         let main = label == "main";
         let panel = main && self.layout["mode"] == "panel";
+        let left_tabs = !panel && self.left_tabs();
         let f = self.frames.get_mut(label).unwrap();
         let id = if main {
             text(&self.layout["id"]).to_owned()
@@ -829,7 +957,11 @@ impl Studio {
                 height: 1,
             })
         };
-        let r = fitted(r, screen.area);
+        let r = if panel {
+            fitted(r, screen.area)
+        } else {
+            fit_note(r, screen.area, left_tabs)
+        };
         f.set(screen, r)?;
         if action != "end" {
             return Ok(());
@@ -850,6 +982,7 @@ impl Studio {
             return Ok(());
         }
         let docked = f.dock.is_some();
+        let base = strip_left_tabs(r, left_tabs);
         if !d.resize {
             if let Some(side) = side_at(r, screen.area) {
                 if docked && side == "top" {
@@ -862,13 +995,13 @@ impl Studio {
                         suppressed: true,
                         ..Default::default()
                     });
-                    self.remember(&format!("@top:{id}"), r);
+                    self.remember(&format!("@top:{id}"), strip_left_tabs(r, left_tabs));
                     return self.slots();
                 }
                 // Leave the window at the drop location until the editor
                 // folds it. Its saved desktop position is used on restore.
                 if side == "top" {
-                    self.remember(&format!("@top:{id}"), r);
+                    self.remember(&format!("@top:{id}"), base);
                 }
                 emit_main(
                     app,
@@ -886,22 +1019,22 @@ impl Studio {
             }
         }
         if main {
-            self.anchor = r;
-            self.remember(MINI, r);
+            self.anchor = base;
+            self.remember(MINI, base);
         }
         if docked && d.resize {
-            self.remember(&format!("@top:{id}"), r);
-            let restored = self.saved(&id).unwrap_or(r);
+            self.remember(&format!("@top:{id}"), base);
+            let restored = self.saved(&id).unwrap_or(base);
             self.remember(
                 &id,
                 Rect {
-                    width: r.width,
-                    height: r.height,
+                    width: base.width,
+                    height: base.height,
                     ..restored
                 },
             );
         } else {
-            self.remember(&id, r);
+            self.remember(&id, base);
         }
         if docked {
             self.slots()?;
@@ -1002,6 +1135,15 @@ impl Studio {
                         .values_mut()
                         .find(|w| w.role == "note" && w.id == input["focusNote"])
                     {
+                        if let Some(d) = &mut child.dock {
+                            if !d.expanded {
+                                d.expanded = true;
+                                d.suppressed = false;
+                                d.left = None;
+                                d.retreat_until = None;
+                                child.update_edge()?;
+                            }
+                        }
                         show(&child.win, true);
                         if let Some(id) = input["focusLine"].as_str() {
                             // A newly restored WebView may still be loading.
@@ -1015,6 +1157,8 @@ impl Studio {
             "send" => {
                 match text(&input["type"]) {
                     "patch-note" if note && input["id"] == f.id => self.pending.record(&input),
+                    "patch-tab" if note => {}
+                    "focus-note" if note => {}
                     "new-note" if note => {}
                     "navigate" if note => show_main(app),
                     "focus-item" if f.role == "reminder" => show_main(app),

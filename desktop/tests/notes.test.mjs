@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {stickerGroups, stickersById} from '../src/stickers.js'
-import {changeNote, cleanPhrases, initial, isVisible, legacyNotes, moveSticker, newNote, normalizeDesktop, papers, placeSticker, prepareStudio, sticker, stickerPosition, stickerTransform, toggleList} from '../src/model.js'
+import {changeNote, cleanPhrases, initial, isVisible, legacyNotes, moveSticker, newNote, normalizeDesktop, papers, placeSticker, prepareStudio, sticker, stickerPosition, stickerTransform, tabColorFor, tabColors, toggleList} from '../src/model.js'
 
 test('首次启动只有一张可移动的空白便签',()=>{
   const state=prepareStudio(null)
@@ -172,7 +172,7 @@ test('只移除旧版未编辑的样例，保留编辑内容、隐藏状态、�
 
 test('主窗口与独立便签不重复，侧边便签可取回，归档便签不弹窗',()=>{
   const notes=[newNote('butter'),newNote('paw',{desktop:true}),newNote('glass'),newNote('ticket',{archived:true})]
-  const state=prepareStudio({notes,front:notes[1].id})
+  const state=prepareStudio({notes,front:notes[1].id,settings:{leftTabs:false}})
   assert.equal(state.front,notes[0].id)
   assert.deepEqual(state.notes.map(n=>n.desktop),[false,true,true,false])
   assert.equal(state.notes[1],notes[1])
@@ -213,14 +213,14 @@ test('从 0.4.0 升级时只打开原主便签和独立桌面便签，其余留�
     return note
   }
   const notes=[previous({text:'记录'}),previous({desktop:true}),previous(),previous({hidden:'right'})]
-  const state=prepareStudio({notes,front:notes[2].id})
+  const state=prepareStudio({notes,front:notes[2].id,settings:{leftTabs:false}})
   assert.equal(state.front,notes[2].id)
   assert.deepEqual(state.notes.filter(isVisible).map(n=>n.id),[notes[1].id,notes[2].id])
   assert.equal(state.notes[0].archived,true)
   assert.equal(state.notes[0].text,'记录')
   assert.equal(state.notes[3].hidden,'right')
   assert.deepEqual(prepareStudio(state),state)
-  assert.equal(prepareStudio({notes}).front,notes[0].id)
+  assert.equal(prepareStudio({notes,settings:{leftTabs:false}}).front,notes[0].id)
 })
 
 test('旧版同时标为侧边和收起时仍保留为书签，可以直接放回桌面',()=>{
@@ -291,6 +291,47 @@ test('切换普通与清单模式后勾选结果保留',()=>{
   const n={text:'去散步\n取快递\n',checks:[false,true,false]}
   assert.deepEqual(toggleList(toggleList(n)),n)
 })
+test('左侧索引标签默认开启，兼容旧设置，并按标签颜色或纸张样式解析颜色',()=>{
+  const fresh=prepareStudio(null)
+  assert.equal(fresh.settings.leftTabs,true)
+  const {leftTabs,...legacy}=fresh.settings
+  assert.equal(prepareStudio({...fresh,settings:legacy}).settings.leftTabs,true)
+  assert.equal(prepareStudio({...fresh,settings:{...fresh.settings,leftTabs:false}}).settings.leftTabs,false)
+  assert.equal(tabColorFor({style:'butter'}),'sun')
+  assert.equal(tabColorFor({style:'paw'}),'blush')
+  assert.equal(tabColorFor({style:'butter',tabColor:'mint'}),'mint')
+  assert.equal(tabColorFor({style:'grid',tabColor:'unknown'}),'sage')
+  assert.equal(Object.keys(tabColors).length,8)
+})
+
+test('开启左侧索引标签时保持单窗口多页切换，关闭后恢复多窗口模式',()=>{
+  const a=newNote('butter',{title:'第一页'})
+  const b=newNote('paw',{title:'第二页',desktop:true})
+  const c=newNote('grid',{title:'第三页',hidden:'right'})
+  const single=prepareStudio({notes:[a,b,c],front:a.id})
+  assert.equal(single.front,a.id)
+  assert.deepEqual(single.notes.map(n=>[n.desktop,n.archived,n.hidden]),[
+    [false,false,null],[false,true,null],[false,false,'right']
+  ])
+  const added=newNote('ruled',{title:'新增页'})
+  const switched=normalizeDesktop({...single,notes:[...single.notes,added],front:added.id})
+  assert.equal(switched.front,added.id)
+  assert.deepEqual(switched.notes.filter(isVisible).map(n=>n.id),[added.id])
+  assert.deepEqual(switched.notes.map(n=>n.desktop),[false,false,false,false])
+  assert.equal(switched.notes[0].archived,true)
+  const multi=normalizeDesktop({...switched,settings:{...switched.settings,leftTabs:false}})
+  assert.deepEqual(multi.notes.filter(isVisible).map(n=>n.id),[added.id])
+  const extra=newNote('ticket',{title:'独立窗口'})
+  const spawned=normalizeDesktop({...multi,notes:[...multi.notes,extra]})
+  assert.equal(spawned.front,added.id)
+  assert.equal(spawned.notes.at(-1).desktop,true)
+  const collapsed=normalizeDesktop({...spawned,settings:{...spawned.settings,leftTabs:true}})
+  assert.equal(collapsed.front,added.id)
+  assert.deepEqual(collapsed.notes.filter(isVisible).map(n=>n.id),[added.id])
+  assert.equal(collapsed.notes.at(-1).desktop,false)
+  assert.equal(collapsed.notes.at(-1).archived,true)
+})
+
 test('旧版多页便签导入副本时保留标题和换行',()=>{
   const source={notes:[{pages:[{title:'随记',text:'A\nB'},{title:'待办',text:'☑ 看书'}]},{text:'便签'}]}
   const backup=structuredClone(source)
